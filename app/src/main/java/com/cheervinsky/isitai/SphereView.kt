@@ -1,0 +1,372 @@
+package com.cheervinsky.isitai
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.*
+
+/**
+ * Represents a sphere with 1000 divisions (25x40 grid).
+ * Each division can have its own color.
+ */
+data class SphereDivision(
+    val row: Int,      // 0-24 (latitude)
+    val col: Int,      // 0-39 (longitude)
+    val color: Color = Color.White
+) {
+    fun copy(color: Color = this.color) = SphereDivision(row, col, color)
+}
+
+@Composable
+fun SphereView(
+    modifier: Modifier = Modifier,
+    divisions: List<SphereDivision> = createDefaultDivisions(),
+    onDivisionClick: ((Int, Int) -> Unit)? = null,
+    rotationSpeed: Float = 1f // Rotation speed multiplier
+) {
+    // Animate rotation continuously
+    val infiniteTransition = rememberInfiniteTransition(label = "sphere_rotation")
+    val rotationAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = (30000 / rotationSpeed).toInt(), easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "rotation"
+    )
+    
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val centerX = size.width / 2f
+        val centerY = size.height / 2f
+        val radius = minOf(size.width, size.height) * 0.4f
+        
+        drawSphereWithDivisions(
+            centerX = centerX,
+            centerY = centerY,
+            radius = radius,
+            divisions = divisions,
+            rotationZ = Math.toRadians(rotationAngle.toDouble()) // Rotate around vertical Z axis
+        )
+    }
+}
+
+/**
+ * Creates default 1000 divisions (25 rows × 40 columns)
+ * All divisions start with white color for wireframe appearance
+ */
+fun createDefaultDivisions(): List<SphereDivision> {
+    return (0 until 25).flatMap { row ->
+        (0 until 40).map { col ->
+            SphereDivision(row = row, col = col, color = Color.White)
+        }
+    }
+}
+
+/**
+ * Draws a sphere with divisions on the canvas
+ */
+private fun DrawScope.drawSphereWithDivisions(
+    centerX: Float,
+    centerY: Float,
+    radius: Float,
+    divisions: List<SphereDivision>,
+    rotationZ: Double = 0.0
+) {
+    val rows = 25
+    val cols = 40
+    
+    // Create list of divisions with their 3D positions for depth sorting
+    data class DivisionWithDepth(
+        val division: SphereDivision,
+        val depth: Float,
+        val path: Path
+    )
+    
+    val divisionsWithDepth = mutableListOf<DivisionWithDepth>()
+    
+    // Calculate paths and depths for all divisions
+    for (division in divisions) {
+        if (division.row >= rows || division.col >= cols) continue
+        
+        val pathData = createDivisionPathWithDepth(
+            centerX = centerX,
+            centerY = centerY,
+            radius = radius,
+            row = division.row,
+            col = division.col,
+            totalRows = rows,
+            totalCols = cols,
+            rotationZ = rotationZ
+        )
+        
+        if (pathData != null) {
+            divisionsWithDepth.add(
+                DivisionWithDepth(
+                    division = division,
+                    depth = pathData.depth,
+                    path = pathData.path
+                )
+            )
+        }
+    }
+    
+    // Sort by depth (back to front) for proper rendering
+    divisionsWithDepth.sortBy { it.depth }
+    
+    // Draw divisions from back to front
+    for (item in divisionsWithDepth) {
+        // Only draw if facing forward (z > 0 means it's visible)
+        if (item.depth > -radius * 0.5f) {
+            // Draw filled division with its color (semi-transparent for wireframe visibility)
+            // If color is white, make it more transparent to show wireframe
+            val alpha = if (item.division.color == Color.White) 0.3f else 0.7f
+            drawPath(
+                path = item.path,
+                color = item.division.color.copy(alpha = alpha)
+            )
+            
+            // Draw border (only if not white to avoid overdrawing wireframe)
+            if (item.division.color != Color.White) {
+                drawPath(
+                    path = item.path,
+                    color = item.division.color,
+                    style = Stroke(width = 1.5f)
+                )
+            }
+        }
+    }
+    
+    // Draw the wireframe lines for better visibility
+    drawWireframe(
+        centerX = centerX,
+        centerY = centerY,
+        radius = radius,
+        rows = rows,
+        cols = cols,
+        rotationZ = rotationZ
+    )
+}
+
+/**
+ * Data class to hold path and depth information
+ */
+private data class PathWithDepth(val path: Path, val depth: Float)
+
+/**
+ * Creates a path for a single division on the sphere with rotation and depth calculation
+ */
+private fun createDivisionPathWithDepth(
+    centerX: Float,
+    centerY: Float,
+    radius: Float,
+    row: Int,
+    col: Int,
+    totalRows: Int,
+    totalCols: Int,
+    rotationZ: Double
+): PathWithDepth? {
+    val path = Path()
+    
+    // Calculate angles for this division
+    val latStart = PI * (row.toDouble() / totalRows - 0.5)  // -π/2 to π/2
+    val latEnd = PI * ((row + 1).toDouble() / totalRows - 0.5)
+    val lonStart = 2 * PI * (col.toDouble() / totalCols)     // 0 to 2π
+    val lonEnd = 2 * PI * ((col + 1).toDouble() / totalCols)
+    
+    // Project 3D sphere coordinates to 2D screen coordinates with rotation
+    fun projectTo2D(lat: Double, lon: Double): Pair<Offset, Float> {
+        // Calculate 3D position on sphere
+        val x3d = radius * cos(lat) * cos(lon)
+        val y3d = radius * cos(lat) * sin(lon)
+        val z3d = radius * sin(lat)
+        
+        // Apply rotation around Z axis (vertical rotation like a globe)
+        val cosZ = cos(rotationZ)
+        val sinZ = sin(rotationZ)
+        val xAfterZ = x3d * cosZ - y3d * sinZ
+        val yAfterZ = x3d * sinZ + y3d * cosZ
+        val zAfterZ = z3d
+        
+        // Apply tilt to view from the side (rotate around X axis by -90 degrees)
+        val tiltAngle = -PI / 2.0  // -90 degrees to view from side
+        val cosX = cos(tiltAngle)
+        val sinX = sin(tiltAngle)
+        val xRotated = xAfterZ
+        val yRotated = yAfterZ * cosX - zAfterZ * sinX
+        val zRotated = yAfterZ * sinX + zAfterZ * cosX
+        
+        // Perspective projection for more realistic 3D look
+        val perspective = 1000f
+        val scale = (perspective / (perspective + zRotated.toFloat())).toFloat()
+        
+        val x2d = centerX + xRotated.toFloat() * scale
+        val y2d = centerY + yRotated.toFloat() * scale
+        
+        return Pair(Offset(x2d, y2d), zRotated.toFloat())
+    }
+    
+    // Create the four corners of the division with depth
+    val corners = listOf(
+        projectTo2D(latStart, lonStart),
+        projectTo2D(latStart, lonEnd),
+        projectTo2D(latEnd, lonEnd),
+        projectTo2D(latEnd, lonStart)
+    )
+    
+    // Calculate average depth for sorting
+    val avgDepth = corners.map { it.second }.average().toFloat()
+    
+    // Draw the division as a quadrilateral
+    val offsets = corners.map { it.first }
+    path.moveTo(offsets[0].x, offsets[0].y)
+    for (i in 1 until offsets.size) {
+        path.lineTo(offsets[i].x, offsets[i].y)
+    }
+    path.close()
+    
+    return PathWithDepth(path, avgDepth)
+}
+
+/**
+ * Draws wireframe lines for the sphere with rotation
+ */
+private fun DrawScope.drawWireframe(
+    centerX: Float,
+    centerY: Float,
+    radius: Float,
+    rows: Int,
+    cols: Int,
+    rotationZ: Double
+) {
+    val perspective = 1000f
+    
+    // Helper function to project 3D to 2D with rotation
+    fun projectTo2D(x3d: Double, y3d: Double, z3d: Double): Offset {
+        // Apply rotation around Z axis (vertical rotation like a globe)
+        val cosZ = cos(rotationZ)
+        val sinZ = sin(rotationZ)
+        val xAfterZ = x3d * cosZ - y3d * sinZ
+        val yAfterZ = x3d * sinZ + y3d * cosZ
+        val zAfterZ = z3d
+        
+        // Apply tilt to view from the side (rotate around X axis by -90 degrees)
+        val tiltAngle = -PI / 2.0  // -90 degrees to view from side
+        val cosX = cos(tiltAngle)
+        val sinX = sin(tiltAngle)
+        val xRotated = xAfterZ
+        val yRotated = yAfterZ * cosX - zAfterZ * sinX
+        val zRotated = yAfterZ * sinX + zAfterZ * cosX
+        
+        // Perspective projection
+        val scale = (perspective / (perspective + zRotated.toFloat())).toFloat()
+        
+        val x2d = centerX + xRotated.toFloat() * scale
+        val y2d = centerY + yRotated.toFloat() * scale
+        
+        return Offset(x2d, y2d)
+    }
+    
+    // Draw latitude lines (horizontal circles)
+    for (row in 0..rows) {
+        val lat = PI * (row.toDouble() / rows - 0.5)
+        val path = Path()
+        var first = true
+        
+        for (col in 0..cols) {
+            val lon = 2 * PI * (col.toDouble() / cols)
+            val x3d = radius * cos(lat) * cos(lon)
+            val y3d = radius * cos(lat) * sin(lon)
+            val z3d = radius * sin(lat)
+            
+            val offset = projectTo2D(x3d, y3d, z3d)
+            
+            if (first) {
+                path.moveTo(offset.x, offset.y)
+                first = false
+            } else {
+                path.lineTo(offset.x, offset.y)
+            }
+        }
+        
+        drawPath(path, Color.White.copy(alpha = 0.4f), style = Stroke(width = 1f))
+    }
+    
+    // Draw longitude lines (vertical circles)
+    for (col in 0 until cols) {
+        val lon = 2 * PI * (col.toDouble() / cols)
+        val path = Path()
+        var first = true
+        
+        for (row in 0..rows) {
+            val lat = PI * (row.toDouble() / rows - 0.5)
+            val x3d = radius * cos(lat) * cos(lon)
+            val y3d = radius * cos(lat) * sin(lon)
+            val z3d = radius * sin(lat)
+            
+            val offset = projectTo2D(x3d, y3d, z3d)
+            
+            if (first) {
+                path.moveTo(offset.x, offset.y)
+                first = false
+            } else {
+                path.lineTo(offset.x, offset.y)
+            }
+        }
+        
+        drawPath(path, Color.White.copy(alpha = 0.4f), style = Stroke(width = 1f))
+    }
+}
+
+/**
+ * Helper function to update division color by row and column
+ */
+fun List<SphereDivision>.updateDivisionColor(row: Int, col: Int, color: Color): List<SphereDivision> {
+    return map { division ->
+        if (division.row == row && division.col == col) {
+            division.copy(color = color)
+        } else {
+            division
+        }
+    }
+}
+
+/**
+ * Helper function to get a division by row and column
+ */
+fun List<SphereDivision>.getDivision(row: Int, col: Int): SphereDivision? {
+    return firstOrNull { it.row == row && it.col == col }
+}
+
+/**
+ * Helper function to color a percentage of divisions with a specific color
+ * @param percentage The percentage of divisions to color (0.0 to 1.0, e.g., 0.3 for 30%)
+ * @param color The color to apply
+ * @return A new list with the specified percentage of divisions colored
+ */
+fun List<SphereDivision>.colorPercentage(percentage: Float, color: Color): List<SphereDivision> {
+    require(percentage in 0f..1f) { "Percentage must be between 0.0 and 1.0" }
+    
+    val totalDivisions = this.size
+    val divisionsToColor = (totalDivisions * percentage).toInt()
+    
+    // Create a shuffled list of indices
+    val indices = this.indices.shuffled().take(divisionsToColor).toSet()
+    
+    return mapIndexed { index, division ->
+        if (indices.contains(index)) {
+            division.copy(color = color)
+        } else {
+            division
+        }
+    }
+}
+
