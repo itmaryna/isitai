@@ -2,13 +2,18 @@ package com.cheervinsky.isitai
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.*
@@ -32,9 +37,14 @@ fun SphereView(
     onDivisionClick: ((Int, Int) -> Unit)? = null,
     rotationSpeed: Float = 1f // Rotation speed multiplier
 ) {
+    // Manual rotation offset from user dragging
+    var manualRotationOffset by remember { mutableStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var autoRotationAtDragStart by remember { mutableStateOf(0f) }
+    
     // Animate rotation continuously
     val infiniteTransition = rememberInfiniteTransition(label = "sphere_rotation")
-    val rotationAngle by infiniteTransition.animateFloat(
+    val autoRotationAngle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -44,17 +54,50 @@ fun SphereView(
         label = "rotation"
     )
     
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        // Capture current auto rotation when drag starts
+                        autoRotationAtDragStart = autoRotationAngle
+                    },
+                    onDrag = { change, dragAmount ->
+                        // Calculate rotation based on horizontal drag (left/right)
+                        // Sensitivity: pixels to degrees conversion
+                        val sensitivity = 0.8f // Adjust this to make rotation faster/slower
+                        val rotationDelta = dragAmount.x * sensitivity
+                        manualRotationOffset = (autoRotationAtDragStart + rotationDelta) % 360f
+                    },
+                    onDragEnd = {
+                        isDragging = false
+                        // Update manual offset to current total rotation for smooth transition
+                        manualRotationOffset = (autoRotationAngle + (manualRotationOffset - autoRotationAtDragStart)) % 360f
+                    }
+                )
+            }
+    ) {
         val centerX = size.width / 2f
         val centerY = size.height / 2f
         val radius = minOf(size.width, size.height) * 0.4f
+        
+        // Combine automatic rotation with manual rotation
+        val totalRotation = if (isDragging) {
+            // When dragging, use manual rotation based on drag start position
+            (manualRotationOffset % 360f + 360f) % 360f
+        } else {
+            // When not dragging, combine both rotations
+            (autoRotationAngle + manualRotationOffset) % 360f
+        }
         
         drawSphereWithDivisions(
             centerX = centerX,
             centerY = centerY,
             radius = radius,
             divisions = divisions,
-            rotationZ = Math.toRadians(rotationAngle.toDouble()) // Rotate around vertical Z axis
+            rotationZ = Math.toRadians(totalRotation.toDouble()) // Rotate around vertical Z axis
         )
     }
 }
@@ -139,7 +182,7 @@ private fun DrawScope.drawSphereWithDivisions(
                 drawPath(
                     path = item.path,
                     color = item.division.color,
-                    style = Stroke(width = 1.5f)
+                    style = Stroke(width = 3f)
                 )
             }
         }
@@ -297,7 +340,7 @@ private fun DrawScope.drawWireframe(
             }
         }
         
-        drawPath(path, Color.White.copy(alpha = 0.4f), style = Stroke(width = 1f))
+        drawPath(path, Color.White.copy(alpha = 0.4f), style = Stroke(width = 2.5f))
     }
     
     // Draw longitude lines (vertical circles)
@@ -322,7 +365,7 @@ private fun DrawScope.drawWireframe(
             }
         }
         
-        drawPath(path, Color.White.copy(alpha = 0.4f), style = Stroke(width = 1f))
+        drawPath(path, Color.White.copy(alpha = 0.4f), style = Stroke(width = 2.5f))
     }
 }
 
