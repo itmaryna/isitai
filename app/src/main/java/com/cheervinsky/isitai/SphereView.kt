@@ -37,10 +37,11 @@ fun SphereView(
     onDivisionClick: ((Int, Int) -> Unit)? = null,
     rotationSpeed: Float = 1f // Rotation speed multiplier
 ) {
-    // Manual rotation offset from user dragging
-    var manualRotationOffset by remember { mutableStateOf(0f) }
+    // Base rotation offset (manual rotation from user)
+    var baseRotationOffset by remember { mutableStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
-    var autoRotationAtDragStart by remember { mutableStateOf(0f) }
+    var dragStartRotation by remember { mutableStateOf(0f) }
+    var cumulativeDragRotation by remember { mutableStateOf(0f) }
     
     // Animate rotation continuously
     val infiniteTransition = rememberInfiniteTransition(label = "sphere_rotation")
@@ -61,20 +62,22 @@ fun SphereView(
                 detectDragGestures(
                     onDragStart = { offset ->
                         isDragging = true
-                        // Capture current auto rotation when drag starts
-                        autoRotationAtDragStart = autoRotationAngle
+                        // Capture the current total rotation when drag starts
+                        dragStartRotation = (autoRotationAngle + baseRotationOffset) % 360f
+                        cumulativeDragRotation = 0f
                     },
                     onDrag = { change, dragAmount ->
                         // Calculate rotation based on horizontal drag (left/right)
                         // Sensitivity: pixels to degrees conversion
-                        val sensitivity = 0.8f // Adjust this to make rotation faster/slower
+                        val sensitivity = 1.2f // Adjust this to make rotation faster/slower
                         val rotationDelta = dragAmount.x * sensitivity
-                        manualRotationOffset = (autoRotationAtDragStart + rotationDelta) % 360f
+                        cumulativeDragRotation += rotationDelta
                     },
                     onDragEnd = {
                         isDragging = false
-                        // Update manual offset to current total rotation for smooth transition
-                        manualRotationOffset = (autoRotationAngle + (manualRotationOffset - autoRotationAtDragStart)) % 360f
+                        // Update base offset to include the drag rotation
+                        baseRotationOffset = (dragStartRotation + cumulativeDragRotation) % 360f
+                        cumulativeDragRotation = 0f
                     }
                 )
             }
@@ -83,13 +86,13 @@ fun SphereView(
         val centerY = size.height / 2f
         val radius = minOf(size.width, size.height) * 0.4f
         
-        // Combine automatic rotation with manual rotation
+        // Calculate total rotation
         val totalRotation = if (isDragging) {
-            // When dragging, use manual rotation based on drag start position
-            (manualRotationOffset % 360f + 360f) % 360f
+            // When dragging, use start rotation + cumulative drag
+            (dragStartRotation + cumulativeDragRotation) % 360f
         } else {
-            // When not dragging, combine both rotations
-            (autoRotationAngle + manualRotationOffset) % 360f
+            // When not dragging, combine auto rotation with base offset
+            (autoRotationAngle + baseRotationOffset) % 360f
         }
         
         drawSphereWithDivisions(
