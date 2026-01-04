@@ -67,12 +67,24 @@ fun MainScreen() {
     // State to hold the sphere divisions (1000 divisions: 25 rows × 40 columns)
     var divisions by remember {
         mutableStateOf(
-            createDefaultDivisions().colorPercentage(0.3f, Color(0xFF2DE7A7))
+            PlanetState.initializePlanet(createDefaultDivisions())
         )
     }
     
     if (showGame) {
-        GameScreen(onBack = { showGame = false })
+        GameScreen(
+            onBack = { showGame = false },
+            onAnswerResult = { isCorrect ->
+                // Update planet based on answer result
+                val color = if (isCorrect) {
+                    PlanetState.GREEN_COLOR
+                } else {
+                    PlanetState.PINK_COLOR
+                }
+                val (updated, _) = PlanetState.colorOneDivision(divisions, color)
+                divisions = updated
+            }
+        )
         return
     }
     
@@ -110,12 +122,29 @@ fun MainScreen() {
                 )
             }
             
-            // Random phrase below the globe
+            // Pink percentage text - exactly right below the planet
+            val pinkPercentage = PlanetState.getPinkPercentage(divisions)
+            val robotoSlabFont = FontFamily(
+                Font(R.font.roboto_slab, FontWeight.Normal)
+            )
+            Text(
+                text = "$pinkPercentage% of the planet is already conquered by AI Unicorn",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontFamily = robotoSlabFont,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .offset(y = (-16).dp)
+                    .padding(bottom = 8.dp)
+            )
+            
+            // Random phrase below the percentage text
             RandomPhrase(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .offset(y = (-30).dp) // Move closer to globe
                     .padding(bottom = 8.dp)
             )
             

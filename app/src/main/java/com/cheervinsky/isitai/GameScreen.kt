@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.shadow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -52,7 +53,8 @@ data class ImagePair(
 
 @Composable
 fun GameScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onAnswerResult: (Boolean) -> Unit = {}
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -206,6 +208,9 @@ fun GameScreen(
                     updatedResults[questionIndex] = isCorrect
                     progressResults = updatedResults
                     
+                    // Update planet based on answer
+                    onAnswerResult(isCorrect)
+                    
                     // Move to next question or switch game type
                     if (questionIndex < 4) {
                         questionIndex++
@@ -297,22 +302,14 @@ fun ProgressBox(
     Box(
         modifier = modifier
             .size(45.dp) // Enforce exact same size for all boxes
-            .clip(RoundedCornerShape(12.dp))
-            .then(
-                if (isCorrect != null) {
-                    Modifier.background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF463775).copy(alpha = 0.3f),
-                                Color(0xFF1A1A1A)
-                            ),
-                            radius = 200f
-                        )
-                    )
-                } else {
-                    Modifier.background(Color(0xFF1A1A1A)) // Solid color for empty boxes
-                }
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(12.dp),
+                spotColor = Color(0xFFD09ED4),
+                ambientColor = Color(0xFFD09ED4)
             )
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1D1630))
             .border(
                 width = 2.dp,
                 color = if (isCorrect != null) {
