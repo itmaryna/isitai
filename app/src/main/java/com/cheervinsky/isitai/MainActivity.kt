@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.google.android.gms.ads.MobileAds
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,17 +76,95 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Helper function to get the appropriate font for body text
+ * Always returns Roboto Slab for both English and Ukrainian
+ */
+@Composable
+fun getTextFont(): FontFamily {
+    // Always use Roboto Slab for body text in both languages
+    return FontFamily(
+        Font(R.font.roboto_slab, FontWeight.Normal)
+    )
+}
+
+/**
+ * Helper function to get the appropriate font for game titles based on current language
+ * Returns DelaGothicOne for Ukrainian, Ultra for English
+ */
+@Composable
+fun getTitleFont(): FontFamily {
+    val context = LocalContext.current
+    val currentLanguage = LanguageManager.getSavedLanguage(context)
+    
+    return if (currentLanguage == "uk") {
+        // Ukrainian - use DelaGothicOne
+        FontFamily(
+            Font(R.font.dela_gothic_one_regular, FontWeight.Normal)
+        )
+    } else {
+        // English - use Ultra
+        FontFamily(
+            Font(R.font.ultra_regular, FontWeight.Normal)
+        )
+    }
+}
+
 @Composable
 fun MainScreen() {
+    val context = LocalContext.current
+    
     // Navigation state
     var showGame by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     
     // State to hold the sphere divisions (1000 divisions: 25 rows × 40 columns)
+    // Always start with proper initialization (1/4 green, 1/4 pink)
     var divisions by remember {
-        mutableStateOf(
-            PlanetState.initializePlanet(createDefaultDivisions())
-        )
+        mutableStateOf(PlanetState.initializePlanet(createDefaultDivisions()))
+    }
+    var previousDivisions by remember { mutableStateOf(divisions) }
+    var isInitialLoadComplete by remember { mutableStateOf(false) }
+    
+    // Load saved divisions on first launch (asynchronously) - only if valid
+    LaunchedEffect(Unit) {
+        if (!isInitialLoadComplete) {
+            val savedDivisions = PlanetPersistenceManager.loadDivisions(context)
+            // Only use saved state if it's valid AND has colored divisions
+            val isValidSavedState = savedDivisions != null && 
+                savedDivisions.size == 1000 && 
+                savedDivisions.any { it.color != PlanetState.WHITE_COLOR }
+            
+            if (isValidSavedState) {
+                divisions = savedDivisions
+                previousDivisions = divisions
+            } else {
+                // If saved state is invalid or all white, clear it
+                if (savedDivisions != null) {
+                    PlanetPersistenceManager.clearSavedState(context)
+                }
+                // Ensure we have proper initialization (re-initialize if needed)
+                val currentPinkCount = divisions.count { it.color == PlanetState.PINK_COLOR }
+                val currentGreenCount = divisions.count { it.color == PlanetState.GREEN_COLOR }
+                // If we don't have proper initialization (should have ~250 pink and ~250 green), re-initialize
+                if (currentPinkCount < 200 || currentGreenCount < 200) {
+                    divisions = PlanetState.initializePlanet(createDefaultDivisions())
+                    previousDivisions = divisions
+                }
+            }
+            isInitialLoadComplete = true
+        }
+    }
+    
+    // Save divisions whenever they change (but not during initial load)
+    LaunchedEffect(divisions) {
+        if (isInitialLoadComplete && divisions != previousDivisions) {
+            // Only save if divisions have colored cells
+            if (divisions.any { it.color != PlanetState.WHITE_COLOR }) {
+                PlanetPersistenceManager.saveDivisions(context, divisions)
+            }
+            previousDivisions = divisions
+        }
     }
     
     if (showSettings) {
@@ -98,7 +178,7 @@ fun MainScreen() {
         GameScreen(
             onBack = { showGame = false },
             onAnswerResult = { isCorrect ->
-                // Update planet based on answer result
+                // Update planet based on answer result - use current divisions value
                 val color = if (isCorrect) {
                     PlanetState.GREEN_COLOR
                 } else {
@@ -147,14 +227,12 @@ fun MainScreen() {
             
             // Pink percentage text - exactly right below the planet
             val pinkPercentage = PlanetState.getPinkPercentage(divisions)
-            val robotoSlabFont = FontFamily(
-                Font(R.font.roboto_slab, FontWeight.Normal)
-            )
+            val textFont = getTextFont()
             Text(
                 text = stringResource(R.string.planet_conquered, pinkPercentage),
                 color = Color.White,
                 fontSize = 16.sp,
-                fontFamily = robotoSlabFont,
+                fontFamily = textFont,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -334,13 +412,11 @@ fun RandomPhrase(
     
     val randomPhrase = remember { phrases.random() }
     
-    val robotoSlabFont = FontFamily(
-        Font(R.font.roboto_slab, FontWeight.Normal)
-    )
+    val textFont = getTextFont()
     
     Text(
         text = randomPhrase,
-        fontFamily = robotoSlabFont,
+        fontFamily = textFont,
         color = Color.White,
         fontSize = 16.sp,
         fontWeight = FontWeight.Normal,
@@ -356,9 +432,7 @@ fun SavePlanetButton(
     onClick: () -> Unit = {},
     onStartGame: () -> Unit = {}
 ) {
-    val ultraFont = FontFamily(
-        Font(R.font.ultra_regular, FontWeight.Normal)
-    )
+    val titleFont = getTitleFont()
     
     Box(
         modifier = modifier
@@ -372,7 +446,7 @@ fun SavePlanetButton(
     ) {
         Text(
             text = stringResource(R.string.save_the_planet),
-            fontFamily = ultraFont,
+            fontFamily = titleFont,
             fontSize = 22.sp,
             fontWeight = FontWeight.Normal,
             color = Color.White,

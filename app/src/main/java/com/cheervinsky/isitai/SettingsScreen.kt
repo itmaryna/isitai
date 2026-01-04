@@ -37,6 +37,7 @@ fun SettingsScreen(
     val currentLanguage = remember { LanguageManager.getSavedLanguage(context) }
     var selectedLanguage by remember { mutableStateOf(currentLanguage) }
     
+    // Always use Roboto Slab for body text in both languages
     val robotoSlabFont = FontFamily(
         Font(R.font.roboto_slab, FontWeight.Normal)
     )

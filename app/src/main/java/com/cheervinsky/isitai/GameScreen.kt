@@ -143,12 +143,24 @@ fun GameScreen(
         return
     }
     
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val currentLanguage = remember { LanguageManager.getSavedLanguage(context) }
+    
+    // Always use Roboto Slab for body text in both languages
     val robotoSlabFont = FontFamily(
         Font(R.font.roboto_slab, FontWeight.Normal)
     )
-    val ultraFont = FontFamily(
-        Font(R.font.ultra_regular, FontWeight.Normal)
-    )
+    
+    // Use DelaGothicOne for Ukrainian titles, Ultra for English titles
+    val ultraFont = if (currentLanguage == "uk") {
+        FontFamily(
+            Font(R.font.dela_gothic_one_regular, FontWeight.Normal)
+        )
+    } else {
+        FontFamily(
+            Font(R.font.ultra_regular, FontWeight.Normal)
+        )
+    }
     
     // Get string resources for toast messages
     val thatsRightText = stringResource(R.string.thats_right)
@@ -509,6 +521,7 @@ fun ProgressBox(
 
 @Composable
 fun QuickToast(message: String, isCorrect: Boolean) {
+    // Always use Roboto Slab for body text in both languages
     val robotoSlabFont = FontFamily(
         Font(R.font.roboto_slab, FontWeight.Normal)
     )
@@ -546,6 +559,7 @@ fun FinalResultDialog(
     total: Int,
     onDismiss: () -> Unit
 ) {
+    // Always use Roboto Slab for body text in both languages
     val robotoSlabFont = FontFamily(
         Font(R.font.roboto_slab, FontWeight.Normal)
     )

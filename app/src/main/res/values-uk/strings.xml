@@ -2,7 +2,7 @@
     <string name="app_name">isitai</string>
     
     <!-- Main Screen -->
-    <string name="planet_conquered">%1$d%% планети вже завойовано AI Unicorn</string>
+    <string name="planet_conquered">%1$d%% планети вже завойовано ШІ Єдиноріг</string>
     <string name="save_the_planet">Врятувати\nпланету</string>
     
     <!-- Game Screen -->
