@@ -91,6 +91,7 @@ fun GameScreen(
     var currentGameTypeForToast by remember { mutableStateOf<GameType?>(null) }
     var questionIndex by remember { mutableStateOf(0) } // Track current question (0-4)
     var progressResults by remember { mutableStateOf<List<Boolean?>>(listOf(null, null, null, null, null)) } // Track results for 5 questions
+    var gameResetKey by remember { mutableStateOf(0) } // Key to force image regeneration only on game reset
     
     // Reset progress and fetch art list when screen opens
     LaunchedEffect(Unit) {
@@ -183,7 +184,7 @@ fun GameScreen(
                             showResultDialog = true
                         },
                         robotoSlabFont = robotoSlabFont,
-                        questionIndex = questionIndex
+                        resetKey = gameResetKey
                     )
                 }
                 GameType.FIND_ONE_REAL -> {
@@ -195,7 +196,7 @@ fun GameScreen(
                             showResultDialog = true
                         },
                         robotoSlabFont = robotoSlabFont,
-                        questionIndex = questionIndex
+                        resetKey = gameResetKey
                     )
                 }
                 GameType.SWIPE_GAME -> {
@@ -257,6 +258,7 @@ fun GameScreen(
                         questionIndex = 0
                         progressResults = listOf(null, null, null, null, null)
                         currentGameType = GameType.values().random()
+                        gameResetKey++ // Force image regeneration
                     } else {
                         // Wrong answer: mark current checkbox as failed, update planet, move to next checkbox, keep same images
                         val updatedResults = progressResults.toMutableList()
@@ -272,6 +274,7 @@ fun GameScreen(
                             questionIndex = 0
                             progressResults = listOf(null, null, null, null, null)
                             currentGameType = GameType.values().random()
+                            gameResetKey++ // Force image regeneration
                         }
                         // Stay on same images - don't regenerate
                     }
@@ -633,13 +636,13 @@ fun FindOneAiGame(
     imagePairs: List<ImagePair>,
     onAnswer: (Boolean) -> Unit,
     robotoSlabFont: FontFamily,
-    questionIndex: Int // Keep same images until correct answer
+    resetKey: Int // Regenerate images only when this key changes (game reset)
 ) {
     var currentImages by remember { mutableStateOf<List<String>?>(null) }
     var aiIndex by remember { mutableStateOf(-1) }
     
-    // Only regenerate images when questionIndex changes (new question)
-    LaunchedEffect(imagePairs, questionIndex) {
+    // Only regenerate images when resetKey changes (game reset)
+    LaunchedEffect(imagePairs, resetKey) {
         if (imagePairs.size >= 9) {
             // Select 9 random pairs
             val selectedPairs = imagePairs.shuffled().take(9)
@@ -715,13 +718,13 @@ fun FindOneRealGame(
     imagePairs: List<ImagePair>,
     onAnswer: (Boolean) -> Unit,
     robotoSlabFont: FontFamily,
-    questionIndex: Int // Keep same images until correct answer
+    resetKey: Int // Regenerate images only when this key changes (game reset)
 ) {
     var currentImages by remember { mutableStateOf<List<String>?>(null) }
     var realIndex by remember { mutableStateOf(-1) }
     
-    // Only regenerate images when questionIndex changes (new question)
-    LaunchedEffect(imagePairs, questionIndex) {
+    // Only regenerate images when resetKey changes (game reset)
+    LaunchedEffect(imagePairs, resetKey) {
         if (imagePairs.size >= 9) {
             // Select 9 random pairs
             val selectedPairs = imagePairs.shuffled().take(9)
