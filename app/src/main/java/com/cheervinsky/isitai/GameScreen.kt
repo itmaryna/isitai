@@ -247,7 +247,7 @@ fun GameScreen(
                 
                 if (isNineImageGame) {
                     if (isCorrect) {
-                        // Correct answer: mark checkbox, update planet, then reset everything and start new game
+                        // Correct answer: mark current checkbox as good, update planet, then reset everything and start new game
                         val updatedResults = progressResults.toMutableList()
                         updatedResults[questionIndex] = true
                         progressResults = updatedResults
@@ -258,7 +258,7 @@ fun GameScreen(
                         progressResults = listOf(null, null, null, null, null)
                         currentGameType = GameType.values().random()
                     } else {
-                        // Wrong answer: mark current checkbox as failed, update planet, move to next checkbox
+                        // Wrong answer: mark current checkbox as failed, update planet, move to next checkbox, keep same images
                         val updatedResults = progressResults.toMutableList()
                         updatedResults[questionIndex] = false
                         progressResults = updatedResults
