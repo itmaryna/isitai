@@ -13,6 +13,10 @@ object PlanetPersistenceManager {
      * Format: "row:col:colorHex|row:col:colorHex|..."
      */
     fun saveDivisions(context: Context, divisions: List<SphereDivision>) {
+        // Validate before saving
+        if (divisions.size != 1000) {
+            return // Don't save invalid state
+        }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val serialized = divisions.joinToString(separator = "|") { division ->
             "${division.row}:${division.col}:${division.color.value.toLong().toString(16).uppercase()}"
@@ -29,7 +33,7 @@ object PlanetPersistenceManager {
         val serialized = prefs.getString(KEY_DIVISIONS, null) ?: return null
         
         try {
-            return serialized.split("|").mapNotNull { part ->
+            val loaded = serialized.split("|").mapNotNull { part ->
                 val components = part.split(":")
                 if (components.size == 3) {
                     val row = components[0].toIntOrNull() ?: return@mapNotNull null
@@ -44,6 +48,11 @@ object PlanetPersistenceManager {
                     null
                 }
             }
+            // Validate that we loaded exactly 1000 divisions
+            if (loaded.size != 1000) {
+                return null
+            }
+            return loaded
         } catch (e: Exception) {
             // If parsing fails, return null to initialize fresh
             return null

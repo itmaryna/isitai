@@ -127,19 +127,31 @@ fun MainScreen() {
     var isInitialLoadComplete by remember { mutableStateOf(false) }
     
     // Load saved divisions on first launch (asynchronously) - only if valid
+    // This should only run once when the composable is first created
     LaunchedEffect(Unit) {
         if (!isInitialLoadComplete) {
             val savedDivisions = PlanetPersistenceManager.loadDivisions(context)
-            // Only use saved state if it's valid AND has colored divisions
+            // Only use saved state if it's valid AND has colored divisions AND has proper pink/green distribution
             val isValidSavedState = savedDivisions != null && 
                 savedDivisions.size == 1000 && 
                 savedDivisions.any { it.color != PlanetState.WHITE_COLOR }
             
-            if (isValidSavedState) {
+            // Additional validation: check if saved state has reasonable color distribution
+            // Must have at least some pink or green divisions (not all white)
+            val savedPinkCount = savedDivisions?.count { it.color == PlanetState.PINK_COLOR } ?: 0
+            val savedGreenCount = savedDivisions?.count { it.color == PlanetState.GREEN_COLOR } ?: 0
+            val savedWhiteCount = savedDivisions?.count { it.color == PlanetState.WHITE_COLOR } ?: 0
+            // Saved state is valid only if it has colored divisions (not all white)
+            val hasReasonableColors = savedPinkCount > 0 || savedGreenCount > 0
+            // Reject saved state if it's all white (would reset percentage to 0%)
+            val isNotAllWhite = savedWhiteCount < savedDivisions?.size ?: 1000
+            
+            if (isValidSavedState && hasReasonableColors && isNotAllWhite) {
+                // Use saved state
                 divisions = savedDivisions
                 previousDivisions = divisions
             } else {
-                // If saved state is invalid or all white, clear it
+                // If saved state is invalid, all white, or has no colors, clear it
                 if (savedDivisions != null) {
                     PlanetPersistenceManager.clearSavedState(context)
                 }
@@ -159,8 +171,10 @@ fun MainScreen() {
     // Save divisions whenever they change (but not during initial load)
     LaunchedEffect(divisions) {
         if (isInitialLoadComplete && divisions != previousDivisions) {
-            // Only save if divisions have colored cells
-            if (divisions.any { it.color != PlanetState.WHITE_COLOR }) {
+            // Only save if divisions have colored cells and are valid
+            val hasColoredCells = divisions.any { it.color != PlanetState.WHITE_COLOR }
+            val isValidSize = divisions.size == 1000
+            if (hasColoredCells && isValidSize) {
                 PlanetPersistenceManager.saveDivisions(context, divisions)
             }
             previousDivisions = divisions

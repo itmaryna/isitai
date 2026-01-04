@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import com.cheervinsky.isitai.R
 import androidx.compose.foundation.layout.WindowInsets
@@ -597,6 +598,21 @@ fun FinalResultDialog(
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 textAlign = TextAlign.Center
+            )
+            
+            // Show icon based on score
+            // Score 3, 4, or 5 (good) → crying icon (AI Unicorn is sad)
+            // Score 0, 1, or 2 (bad) → happy icon (AI Unicorn is happy)
+            val iconRes = if (score >= 3) {
+                R.drawable.crying_icon
+            } else {
+                R.drawable.happy_icon
+            }
+            
+            Image(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(64.dp)
             )
             
             Text(
