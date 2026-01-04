@@ -312,11 +312,12 @@ fun GameImage(
     imageUrl: String,
     isAi: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    roundedCorners: Boolean = true
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .then(if (roundedCorners) Modifier.clip(RoundedCornerShape(16.dp)) else Modifier)
             .background(Color.Black) // Black background for free space
             .clickable(onClick = onClick)
     ) {
@@ -678,16 +679,18 @@ fun FindOneAiGame(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(2.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             repeat(3) { row ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     repeat(3) { col ->
                         val index = row * 3 + col
@@ -702,7 +705,9 @@ fun FindOneAiGame(
                                     onAnswer(isAiImage(imageUrl))
                                 },
                                 modifier = Modifier
-                                    .size(100.dp)
+                                    .weight(1f)
+                                    .aspectRatio(1f),
+                                roundedCorners = false
                             )
                         }
                     }
@@ -760,16 +765,18 @@ fun FindOneRealGame(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(2.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             repeat(3) { row ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     repeat(3) { col ->
                         val index = row * 3 + col
@@ -784,7 +791,9 @@ fun FindOneRealGame(
                                     onAnswer(isRealImage(imageUrl))
                                 },
                                 modifier = Modifier
-                                    .size(100.dp)
+                                    .weight(1f)
+                                    .aspectRatio(1f),
+                                roundedCorners = false
                             )
                         }
                     }
