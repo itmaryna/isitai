@@ -53,11 +53,14 @@ fun GameScreen(
     LaunchedEffect(Unit) {
         val result = ArtRepository.fetchArtList()
         result.onSuccess { artList ->
-            imagePairs = ArtRepository.convertToImagePairs(artList)
+            val pairs = ArtRepository.convertToImagePairs(artList)
+            imagePairs = pairs
             isLoading = false
-        }.onFailure {
-            // Fallback to empty list or handle error
+        }.onFailure { error ->
+            // Log error for debugging
+            android.util.Log.e("GameScreen", "Failed to fetch art list: ${error.message}", error)
             isLoading = false
+            // Keep empty list to show "No images available"
         }
     }
     

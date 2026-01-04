@@ -8,41 +8,70 @@ import okhttp3.Request
 import java.io.IOException
 
 object ArtRepository {
-    private const val JSON_URL = "https://raw.githubusercontent.com/itmaryna/isitai_warehouse-/main/artlist"
+    // Try with .json extension first, fallback to without extension
+    private const val JSON_URL = "https://raw.githubusercontent.com/itmaryna/isitai_warehouse-/main/artlist.json"
+    private const val JSON_URL_FALLBACK = "https://raw.githubusercontent.com/itmaryna/isitai_warehouse-/main/artlist"
     private val client = OkHttpClient()
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { 
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
     
     suspend fun fetchArtList(): Result<ArtListResponse> = withContext(Dispatchers.IO) {
+        // Try primary URL first
+        var result = fetchFromUrl(JSON_URL)
+        
+        // If failed, try fallback URL
+        if (result.isFailure) {
+            android.util.Log.d("ArtRepository", "Primary URL failed, trying fallback...")
+            result = fetchFromUrl(JSON_URL_FALLBACK)
+        }
+        
+        result
+    }
+    
+    private suspend fun fetchFromUrl(url: String): Result<ArtListResponse> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url(JSON_URL)
+                .url(url)
                 .build()
             
             val response = client.newCall(request).execute()
             
             if (!response.isSuccessful) {
+                android.util.Log.e("ArtRepository", "HTTP error from $url: ${response.code} - ${response.message}")
                 return@withContext Result.failure(
-                    IOException("Failed to fetch art list: ${response.code}")
+                    IOException("Failed to fetch art list: ${response.code} - ${response.message}")
                 )
             }
             
             val jsonString = response.body?.string()
                 ?: return@withContext Result.failure(IOException("Empty response body"))
             
+            android.util.Log.d("ArtRepository", "JSON received from $url: ${jsonString.take(200)}...")
+            
             val artList = json.decodeFromString<ArtListResponse>(jsonString)
+            android.util.Log.d("ArtRepository", "Successfully parsed ${artList.items.size} items")
             Result.success(artList)
         } catch (e: Exception) {
+            android.util.Log.e("ArtRepository", "Error fetching from $url", e)
             Result.failure(e)
         }
     }
     
     fun convertToImagePairs(artList: ArtListResponse): List<ImagePair> {
-        return artList.items.map { item ->
-            ImagePair(
-                aiImageUrl = item.aiLink,
-                realImageUrl = item.artLink,
-                name = item.artName
-            )
+        return artList.items.mapNotNull { item ->
+            // Only include items that have both links
+            if (item.aiLink.isNotBlank() && item.artLink.isNotBlank()) {
+                ImagePair(
+                    aiImageUrl = item.aiLink,
+                    realImageUrl = item.artLink,
+                    name = item.artName
+                )
+            } else {
+                android.util.Log.w("ArtRepository", "Skipping item ${item.artName} - missing links")
+                null
+            }
         }
     }
 }
