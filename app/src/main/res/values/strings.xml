@@ -1,3 +1,32 @@
 <resources>
     <string name="app_name">isitai</string>
+    
+    <!-- Main Screen -->
+    <string name="planet_conquered">%1$d%% of the planet is already conquered by AI Unicorn</string>
+    <string name="save_the_planet">Save the\nplanet</string>
+    
+    <!-- Game Screen -->
+    <string name="loading">Loading…</string>
+    <string name="no_images_available">No images available</string>
+    
+    <!-- Game Titles -->
+    <string name="which_one_is_ai">Which one is AI?</string>
+    <string name="find_1_ai">Find 1 AI</string>
+    <string name="find_1_real">Find 1 Real</string>
+    <string name="swipe_right_if_ai">Swipe right if AI, left if Real</string>
+    
+    <!-- Toast Messages -->
+    <string name="thats_right">That\'s right 👍</string>
+    <string name="thats_wrong">That\'s wrong 👎</string>
+    
+    <!-- Final Result Dialog -->
+    <string name="round_complete">Round complete</string>
+    <string name="you_scored">You scored %1$d points over %2$d</string>
+    <string name="continue_text">Continue</string>
+    
+    <!-- Random Phrases (keeping English for now, can be translated later) -->
+    <string name="phrase_1">Check your croissant. If it\'s too perfect, it\'s probably synthetic.</string>
+    <string name="phrase_2">If your cat suddenly writes poetry, the Unicorn got to it.</string>
+    <string name="phrase_3">That \"vintage\" poster? Might be fresh out of a GPU oven.</string>
+    <!-- Add more phrases as needed -->
 </resources>

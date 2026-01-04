@@ -84,7 +84,7 @@ fun SphereView(
     ) {
         val centerX = size.width / 2f
         // Position sphere at the top - start from top with radius offset
-        val radius = minOf(size.width, size.height) * 0.5f // Increased from 0.4f to 0.5f
+        val radius = minOf(size.width, size.height) * 0.45f // Slightly smaller
         val centerY = radius - 80f // Move even higher, closer to the icon
         
         // Calculate total rotation

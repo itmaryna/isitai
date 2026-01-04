@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
 import com.cheervinsky.isitai.R
 import androidx.compose.foundation.layout.WindowInsets
@@ -84,7 +85,11 @@ fun GameScreen(
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var currentGameType by remember { mutableStateOf<GameType>(GameType.values().random()) }
-    var showResultDialog by remember { mutableStateOf(false) }
+    var showQuickToast by remember { mutableStateOf(false) }
+    var quickToastMessage by remember { mutableStateOf("") }
+    var isQuickToastCorrect by remember { mutableStateOf(false) }
+    var showFinalResultDialog by remember { mutableStateOf(false) }
+    var finalScore by remember { mutableStateOf(0) }
     var isCorrect by remember { mutableStateOf(false) }
     var isSwipeGame by remember { mutableStateOf(false) }
     var swipeImageIsAi by remember { mutableStateOf(false) }
@@ -130,7 +135,7 @@ fun GameScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (isLoading) "Loading..." else "No images available",
+                text = if (isLoading) stringResource(R.string.loading) else stringResource(R.string.no_images_available),
                 color = Color.White,
                 fontSize = 18.sp
             )
@@ -141,6 +146,13 @@ fun GameScreen(
     val robotoSlabFont = FontFamily(
         Font(R.font.roboto_slab, FontWeight.Normal)
     )
+    val ultraFont = FontFamily(
+        Font(R.font.ultra_regular, FontWeight.Normal)
+    )
+    
+    // Get string resources for toast messages
+    val thatsRightText = stringResource(R.string.thats_right)
+    val thatsWrongText = stringResource(R.string.thats_wrong)
     
     Box(
         modifier = Modifier
@@ -168,11 +180,13 @@ fun GameScreen(
                         imagePairs = imagePairs,
                         onAnswer = { correct ->
                             isCorrect = correct
-                            currentGameTypeForToast = GameType.WHICH_ONE_IS_AI
-                            showResultDialog = true
+                            isQuickToastCorrect = correct
+                            showQuickToast = true
+                            quickToastMessage = if (correct) thatsRightText else thatsWrongText
                         },
                         robotoSlabFont = robotoSlabFont,
-                        questionIndex = questionIndex
+                        questionIndex = questionIndex,
+                        ultraFont = ultraFont
                     )
                 }
                 GameType.FIND_ONE_AI -> {
@@ -180,11 +194,14 @@ fun GameScreen(
                         imagePairs = imagePairs,
                         onAnswer = { correct ->
                             isCorrect = correct
-                            currentGameTypeForToast = GameType.FIND_ONE_AI
-                            showResultDialog = true
+                            isQuickToastCorrect = correct
+                            showQuickToast = true
+                            quickToastMessage = if (correct) thatsRightText else thatsWrongText
                         },
                         robotoSlabFont = robotoSlabFont,
-                        resetKey = gameResetKey
+                        resetKey = gameResetKey,
+                        gridSize = 3,
+                        ultraFont = ultraFont
                     )
                 }
                 GameType.FIND_ONE_REAL -> {
@@ -192,11 +209,44 @@ fun GameScreen(
                         imagePairs = imagePairs,
                         onAnswer = { correct ->
                             isCorrect = correct
-                            currentGameTypeForToast = GameType.FIND_ONE_REAL
-                            showResultDialog = true
+                            isQuickToastCorrect = correct
+                            showQuickToast = true
+                            quickToastMessage = if (correct) thatsRightText else thatsWrongText
                         },
                         robotoSlabFont = robotoSlabFont,
-                        resetKey = gameResetKey
+                        resetKey = gameResetKey,
+                        gridSize = 3,
+                        ultraFont = ultraFont
+                    )
+                }
+                GameType.FIND_ONE_AI_4 -> {
+                    FindOneAiGame(
+                        imagePairs = imagePairs,
+                        onAnswer = { correct ->
+                            isCorrect = correct
+                            isQuickToastCorrect = correct
+                            showQuickToast = true
+                            quickToastMessage = if (correct) thatsRightText else thatsWrongText
+                        },
+                        robotoSlabFont = robotoSlabFont,
+                        resetKey = gameResetKey,
+                        gridSize = 2,
+                        ultraFont = ultraFont
+                    )
+                }
+                GameType.FIND_ONE_REAL_4 -> {
+                    FindOneRealGame(
+                        imagePairs = imagePairs,
+                        onAnswer = { correct ->
+                            isCorrect = correct
+                            isQuickToastCorrect = correct
+                            showQuickToast = true
+                            quickToastMessage = if (correct) thatsRightText else thatsWrongText
+                        },
+                        robotoSlabFont = robotoSlabFont,
+                        resetKey = gameResetKey,
+                        gridSize = 2,
+                        ultraFont = ultraFont
                     )
                 }
                 GameType.SWIPE_GAME -> {
@@ -204,12 +254,12 @@ fun GameScreen(
                         imagePairs = imagePairs,
                         onAnswer = { correct, imageIsAi ->
                             isCorrect = correct
-                            isSwipeGame = true
-                            swipeImageIsAi = imageIsAi
-                            currentGameTypeForToast = GameType.SWIPE_GAME
-                            showResultDialog = true
+                            isQuickToastCorrect = correct
+                            showQuickToast = true
+                            quickToastMessage = if (correct) thatsRightText else thatsWrongText
                         },
-                        robotoSlabFont = robotoSlabFont
+                        robotoSlabFont = robotoSlabFont,
+                        ultraFont = ultraFont
                     )
                 }
                 }
@@ -219,7 +269,7 @@ fun GameScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 8.dp, bottom = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 ProgressIndicator(
@@ -235,30 +285,31 @@ fun GameScreen(
             )
         }
         
-        // Toast message
-        if (showResultDialog) {
-            LaunchedEffect(showResultDialog) {
-                kotlinx.coroutines.delay(2000) // Auto-dismiss after 2 seconds
-                showResultDialog = false
-                isSwipeGame = false
+        // Quick toast for individual answers
+        if (showQuickToast) {
+            LaunchedEffect(showQuickToast) {
+                kotlinx.coroutines.delay(500) // Show for 500ms then dismiss
+                showQuickToast = false
                 
-                // Process the answer after toast is dismissed
-                // For 9-image games (Find 1 AI, Find 1 Real): special logic
-                val isNineImageGame = currentGameType == GameType.FIND_ONE_AI || currentGameType == GameType.FIND_ONE_REAL
+                // Process the answer after quick toast is dismissed
+                // For grid games (Find 1 AI, Find 1 Real, Find 1 AI 4, Find 1 Real 4): special logic
+                val isGridGame = currentGameType == GameType.FIND_ONE_AI || 
+                                currentGameType == GameType.FIND_ONE_REAL ||
+                                currentGameType == GameType.FIND_ONE_AI_4 ||
+                                currentGameType == GameType.FIND_ONE_REAL_4
                 
-                if (isNineImageGame) {
+                if (isGridGame) {
                     if (isCorrect) {
-                        // Correct answer: mark current checkbox as good, update planet, then reset everything and start new game
+                        // Correct answer: mark current checkbox as good, update planet
                         val updatedResults = progressResults.toMutableList()
                         updatedResults[questionIndex] = true
                         progressResults = updatedResults
                         onAnswerResult(true)
                         
-                        // Reset all checkboxes and start new game
-                        questionIndex = 0
-                        progressResults = listOf(null, null, null, null, null)
-                        currentGameType = GameType.values().random()
-                        gameResetKey++ // Force image regeneration
+                        // Always show final result popup when correct answer is found (before resetting game)
+                        val score = progressResults.count { it == true }
+                        finalScore = score
+                        showFinalResultDialog = true
                     } else {
                         // Wrong answer: mark current checkbox as failed, update planet, move to next checkbox, keep same images
                         val updatedResults = progressResults.toMutableList()
@@ -270,11 +321,10 @@ fun GameScreen(
                         if (questionIndex < 4) {
                             questionIndex++
                         } else {
-                            // All 5 checkboxes are marked as failed, reset and start new game
-                            questionIndex = 0
-                            progressResults = listOf(null, null, null, null, null)
-                            currentGameType = GameType.values().random()
-                            gameResetKey++ // Force image regeneration
+                            // All 5 checkboxes are filled, show final result
+                            val score = progressResults.count { it == true }
+                            finalScore = score
+                            showFinalResultDialog = true
                         }
                         // Stay on same images - don't regenerate
                     }
@@ -285,23 +335,34 @@ fun GameScreen(
                     progressResults = updatedResults
                     onAnswerResult(isCorrect)
                     
-                    // Move to next question or switch game type
+                    // Move to next question or show final result
                     if (questionIndex < 4) {
                         questionIndex++
                     } else {
-                        // 5 questions completed, randomly select new game type
-                        questionIndex = 0
-                        progressResults = listOf(null, null, null, null, null)
-                        currentGameType = GameType.values().random()
+                        // 5 questions completed, show final result
+                        val score = progressResults.count { it == true }
+                        finalScore = score
+                        showFinalResultDialog = true
                     }
                 }
             }
             
-            ToastMessage(
-                isCorrect = isCorrect,
-                isSwipeGame = isSwipeGame,
-                swipeImageIsAi = swipeImageIsAi,
-                gameType = currentGameTypeForToast
+            QuickToast(message = quickToastMessage, isCorrect = isQuickToastCorrect)
+        }
+        
+        // Final result dialog
+        if (showFinalResultDialog) {
+            FinalResultDialog(
+                score = finalScore,
+                total = 5,
+                onDismiss = {
+                    showFinalResultDialog = false
+                    // Reset and start new game
+                    questionIndex = 0
+                    progressResults = listOf(null, null, null, null, null)
+                    currentGameType = GameType.values().random()
+                    gameResetKey++ // Force image regeneration
+                }
             )
         }
     }
@@ -447,11 +508,43 @@ fun ProgressBox(
 }
 
 @Composable
-fun ToastMessage(
-    isCorrect: Boolean,
-    isSwipeGame: Boolean = false,
-    swipeImageIsAi: Boolean = false,
-    gameType: GameType? = null
+fun QuickToast(message: String, isCorrect: Boolean) {
+    val robotoSlabFont = FontFamily(
+        Font(R.font.roboto_slab, FontWeight.Normal)
+    )
+    val borderColor = if (isCorrect) Color(0xFF2AE289) else Color(0xFFFB5A73)
+    
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = message,
+            fontFamily = robotoSlabFont,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .background(
+                    color = Color(0xFF1A1A1A).copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .border(
+                    width = 3.dp,
+                    color = borderColor,
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+        )
+    }
+}
+
+@Composable
+fun FinalResultDialog(
+    score: Int,
+    total: Int,
+    onDismiss: () -> Unit
 ) {
     val robotoSlabFont = FontFamily(
         Font(R.font.roboto_slab, FontWeight.Normal)
@@ -464,54 +557,27 @@ fun ToastMessage(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.8f)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    spotColor = Color(0xFF000000).copy(alpha = 0.5f),
+                    ambientColor = Color(0xFF000000).copy(alpha = 0.3f)
+                )
                 .background(
                     color = Color(0xFF1A1A1A), // Dark background
                     shape = RoundedCornerShape(20.dp)
                 )
                 .border(
                     width = 4.dp,
-                    color = if (isCorrect) Color(0xFF00FF00) else Color(0xFFFF69B4), // Green or Pink
+                    color = Color(0xFF463775), // Purple border
                     shape = RoundedCornerShape(20.dp)
                 )
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = when {
-                    isSwipeGame -> {
-                        if (isCorrect) {
-                            "Well done!"
-                        } else {
-                            if (swipeImageIsAi) {
-                                "That's AI image!"
-                            } else {
-                                "That's Real image!"
-                            }
-                        }
-                    }
-                    gameType == GameType.FIND_ONE_REAL -> {
-                        if (isCorrect) {
-                            "Well done!"
-                        } else {
-                            "That's AI image!"
-                        }
-                    }
-                    gameType == GameType.FIND_ONE_AI -> {
-                        if (isCorrect) {
-                            "Well done!"
-                        } else {
-                            "That's Real image!"
-                        }
-                    }
-                    else -> {
-                        if (isCorrect) {
-                            "Well done!"
-                        } else {
-                            "Thats Real image!"
-                        }
-                    }
-                },
+                text = stringResource(R.string.round_complete),
                 fontFamily = robotoSlabFont,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -520,41 +586,21 @@ fun ToastMessage(
             )
             
             Text(
-                text = when {
-                    isSwipeGame -> {
-                        if (isCorrect) {
-                            "AI Unicorn is crying"
-                        } else {
-                            "You swiped wrong!"
-                        }
-                    }
-                    gameType == GameType.FIND_ONE_REAL -> {
-                        if (isCorrect) {
-                            "AI Unicorn is crying"
-                        } else {
-                            "Wrong! Try again!"
-                        }
-                    }
-                    gameType == GameType.FIND_ONE_AI -> {
-                        if (isCorrect) {
-                            "AI Unicorn is crying"
-                        } else {
-                            "Wrong! Try again!"
-                        }
-                    }
-                    else -> {
-                        if (isCorrect) {
-                            "AI Unicorn is crying"
-                        } else {
-                            "Looser!"
-                        }
-                    }
-                },
+                text = stringResource(R.string.you_scored, score, total),
                 fontFamily = robotoSlabFont,
                 fontSize = 20.sp,
                 color = Color.White,
                 textAlign = TextAlign.Center
             )
+            
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.continue_text),
+                    color = Color.White,
+                    fontFamily = robotoSlabFont,
+                    fontSize = 16.sp
+                )
+            }
         }
     }
 }
@@ -565,7 +611,8 @@ fun WhichOneIsAiGame(
     imagePairs: List<ImagePair>,
     onAnswer: (Boolean) -> Unit,
     robotoSlabFont: FontFamily,
-    questionIndex: Int // Add questionIndex to regenerate images for each question
+    questionIndex: Int, // Add questionIndex to regenerate images for each question
+    ultraFont: FontFamily
 ) {
     var currentPair by remember { mutableStateOf<ImagePair?>(null) }
     
@@ -582,11 +629,11 @@ fun WhichOneIsAiGame(
     val isAiOnLeft = remember(pair, questionIndex) { kotlin.random.Random.nextBoolean() }
     
     Text(
-        text = "Which one is AI?",
+        text = stringResource(R.string.which_one_is_ai),
         color = Color.White,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
+        fontFamily = ultraFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
@@ -631,24 +678,27 @@ fun WhichOneIsAiGame(
     }
 }
 
-// Game Type 2: Find 1 AI (9 images: 8 real, 1 AI)
+// Game Type 2: Find 1 AI (grid images: gridSize*gridSize-1 real, 1 AI)
 @Composable
 fun FindOneAiGame(
     imagePairs: List<ImagePair>,
     onAnswer: (Boolean) -> Unit,
     robotoSlabFont: FontFamily,
-    resetKey: Int // Regenerate images only when this key changes (game reset)
+    resetKey: Int, // Regenerate images only when this key changes (game reset)
+    gridSize: Int = 3, // Default to 3x3 (9 images)
+    ultraFont: FontFamily
 ) {
     var currentImages by remember { mutableStateOf<List<String>?>(null) }
     var aiIndex by remember { mutableStateOf(-1) }
+    val totalImages = gridSize * gridSize
     
     // Only regenerate images when resetKey changes (game reset)
     LaunchedEffect(imagePairs, resetKey) {
-        if (imagePairs.size >= 9) {
-            // Select 9 random pairs
-            val selectedPairs = imagePairs.shuffled().take(9)
+        if (imagePairs.size >= totalImages) {
+            // Select random pairs
+            val selectedPairs = imagePairs.shuffled().take(totalImages)
             // Pick one to be AI, rest are real
-            aiIndex = kotlin.random.Random.nextInt(9)
+            aiIndex = kotlin.random.Random.nextInt(totalImages)
             currentImages = selectedPairs.mapIndexed { index, pair ->
                 if (index == aiIndex) {
                     pair.aiImageUrl
@@ -665,11 +715,11 @@ fun FindOneAiGame(
     val actualAiIndex = shuffledImages.indexOfFirst { isAiImage(it) }
     
     Text(
-        text = "Find 1 AI",
+        text = stringResource(R.string.find_1_ai),
         color = Color.White,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
+        fontFamily = ultraFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
@@ -687,13 +737,13 @@ fun FindOneAiGame(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            repeat(3) { row ->
+            repeat(gridSize) { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    repeat(3) { col ->
-                        val index = row * 3 + col
+                    repeat(gridSize) { col ->
+                        val index = row * gridSize + col
                         if (index < shuffledImages.size) {
                             val imageUrl = shuffledImages[index]
                             val isAi = isAiImage(imageUrl)
@@ -717,24 +767,27 @@ fun FindOneAiGame(
     }
 }
 
-// Game Type 3: Find 1 Real (9 images: 8 AI, 1 real)
+// Game Type 3: Find 1 Real (grid images: gridSize*gridSize-1 AI, 1 real)
 @Composable
 fun FindOneRealGame(
     imagePairs: List<ImagePair>,
     onAnswer: (Boolean) -> Unit,
     robotoSlabFont: FontFamily,
-    resetKey: Int // Regenerate images only when this key changes (game reset)
+    resetKey: Int, // Regenerate images only when this key changes (game reset)
+    gridSize: Int = 3, // Default to 3x3 (9 images)
+    ultraFont: FontFamily
 ) {
     var currentImages by remember { mutableStateOf<List<String>?>(null) }
     var realIndex by remember { mutableStateOf(-1) }
+    val totalImages = gridSize * gridSize
     
     // Only regenerate images when resetKey changes (game reset)
     LaunchedEffect(imagePairs, resetKey) {
-        if (imagePairs.size >= 9) {
-            // Select 9 random pairs
-            val selectedPairs = imagePairs.shuffled().take(9)
+        if (imagePairs.size >= totalImages) {
+            // Select random pairs
+            val selectedPairs = imagePairs.shuffled().take(totalImages)
             // Pick one to be real, rest are AI
-            realIndex = kotlin.random.Random.nextInt(9)
+            realIndex = kotlin.random.Random.nextInt(totalImages)
             currentImages = selectedPairs.mapIndexed { index, pair ->
                 if (index == realIndex) {
                     pair.realImageUrl
@@ -751,11 +804,11 @@ fun FindOneRealGame(
     val actualRealIndex = shuffledImages.indexOfFirst { isRealImage(it) }
     
     Text(
-        text = "Find 1 Real",
+        text = stringResource(R.string.find_1_real),
         color = Color.White,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
+        fontFamily = ultraFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
@@ -773,13 +826,13 @@ fun FindOneRealGame(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            repeat(3) { row ->
+            repeat(gridSize) { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    repeat(3) { col ->
-                        val index = row * 3 + col
+                    repeat(gridSize) { col ->
+                        val index = row * gridSize + col
                         if (index < shuffledImages.size) {
                             val imageUrl = shuffledImages[index]
                             val isAi = isAiImage(imageUrl)
@@ -808,7 +861,8 @@ fun FindOneRealGame(
 fun SwipeGame(
     imagePairs: List<ImagePair>,
     onAnswer: (Boolean, Boolean) -> Unit, // (isCorrect, imageIsAi)
-    robotoSlabFont: FontFamily
+    robotoSlabFont: FontFamily,
+    ultraFont: FontFamily
 ) {
     var currentImageIndex by remember { mutableStateOf(0) }
     var currentImageUrl by remember { mutableStateOf<String?>(null) }
@@ -833,11 +887,11 @@ fun SwipeGame(
     val isAi = isAiImage(imageUrl)
     
     Text(
-        text = "Swipe right if AI, left if Real",
+        text = stringResource(R.string.swipe_right_if_ai),
         color = Color.White,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
+        fontFamily = ultraFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()

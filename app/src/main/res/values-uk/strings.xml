@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">isitai</string>
+    
+    <!-- Main Screen -->
+    <string name="planet_conquered">%1$d%% планети вже завойовано AI Unicorn</string>
+    <string name="save_the_planet">Врятувати\nпланету</string>
+    
+    <!-- Game Screen -->
+    <string name="loading">Завантаження…</string>
+    <string name="no_images_available">Зображення недоступні</string>
+    
+    <!-- Game Titles -->
+    <string name="which_one_is_ai">Яке зображення AI?</string>
+    <string name="find_1_ai">Знайди 1 AI</string>
+    <string name="find_1_real">Знайди 1 справжнє</string>
+    <string name="swipe_right_if_ai">Свайп вправо якщо AI, вліво якщо справжнє</string>
+    
+    <!-- Toast Messages -->
+    <string name="thats_right">Правильно 👍</string>
+    <string name="thats_wrong">Неправильно 👎</string>
+    
+    <!-- Final Result Dialog -->
+    <string name="round_complete">Раунд завершено</string>
+    <string name="you_scored">Ви набрали %1$d балів з %2$d</string>
+    <string name="continue_text">Продовжити</string>
+</resources>
+

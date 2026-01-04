@@ -1,5 +1,6 @@
 package com.cheervinsky.isitai
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import com.cheervinsky.isitai.R
 import com.cheervinsky.isitai.ui.theme.IsitaiTheme
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +46,10 @@ import com.google.android.gms.ads.MobileAds
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        
+        // Set language based on saved preference or device language
+        val language = LanguageManager.getSavedLanguage(this)
+        LanguageManager.updateLocale(this, language)
         
         // Initialize AdMob
         MobileAds.initialize(this) {}
@@ -57,18 +63,35 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    
+    override fun attachBaseContext(newBase: Context?) {
+        super.attachBaseContext(
+            newBase?.let { 
+                val language = LanguageManager.getSavedLanguage(it)
+                LanguageManager.updateLocale(it, language)
+            } ?: newBase
+        )
+    }
 }
 
 @Composable
 fun MainScreen() {
     // Navigation state
     var showGame by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     
     // State to hold the sphere divisions (1000 divisions: 25 rows × 40 columns)
     var divisions by remember {
         mutableStateOf(
             PlanetState.initializePlanet(createDefaultDivisions())
         )
+    }
+    
+    if (showSettings) {
+        SettingsScreen(
+            onBack = { showSettings = false }
+        )
+        return
     }
     
     if (showGame) {
@@ -111,7 +134,7 @@ fun MainScreen() {
             modifier = Modifier.fillMaxSize()
         ) {
             // Top header section - fixed height, no spacing
-            TopHeader()
+            TopHeader(onSettingsClick = { showSettings = true })
             
             // Sphere view - positioned right under the logo with no spacing
             // Using fillMaxWidth and fillMaxHeight to take remaining space
@@ -128,7 +151,7 @@ fun MainScreen() {
                 Font(R.font.roboto_slab, FontWeight.Normal)
             )
             Text(
-                text = "$pinkPercentage% of the planet is already conquered by AI Unicorn",
+                text = stringResource(R.string.planet_conquered, pinkPercentage),
                 color = Color.White,
                 fontSize = 16.sp,
                 fontFamily = robotoSlabFont,
@@ -168,7 +191,7 @@ fun MainScreen() {
 }
 
 @Composable
-fun TopHeader() {
+fun TopHeader(onSettingsClick: () -> Unit = {}) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -188,7 +211,7 @@ fun TopHeader() {
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .size(48.dp)
-                .clickable(onClick = { /* TODO: Open settings */ }),
+                .clickable(onClick = onSettingsClick),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -348,7 +371,7 @@ fun SavePlanetButton(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "Save the\nplanet",
+            text = stringResource(R.string.save_the_planet),
             fontFamily = ultraFont,
             fontSize = 22.sp,
             fontWeight = FontWeight.Normal,
