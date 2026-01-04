@@ -38,6 +38,11 @@ import com.cheervinsky.isitai.R
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 data class ImagePair(
     val aiImageUrl: String,
@@ -51,7 +56,7 @@ fun GameScreen(
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
-    var currentPair by remember { mutableStateOf<ImagePair?>(null) }
+    var currentGameType by remember { mutableStateOf<GameType>(GameType.values().random()) }
     var showResultDialog by remember { mutableStateOf(false) }
     var isCorrect by remember { mutableStateOf(false) }
     var questionIndex by remember { mutableStateOf(0) } // Track current question (0-4)
@@ -62,16 +67,13 @@ fun GameScreen(
         // Reset progress
         questionIndex = 0
         progressResults = listOf(null, null, null, null, null)
+        currentGameType = GameType.values().random()
         
         // Fetch art list
         val result = ArtRepository.fetchArtList()
         result.onSuccess { artList ->
             val pairs = ArtRepository.convertToImagePairs(artList)
             imagePairs = pairs
-            // Select a random pair to start
-            if (pairs.isNotEmpty()) {
-                currentPair = pairs.random()
-            }
             isLoading = false
         }.onFailure { error ->
             // Log error for debugging
@@ -81,7 +83,7 @@ fun GameScreen(
         }
     }
     
-    if (isLoading || imagePairs.isEmpty() || currentPair == null) {
+    if (isLoading || imagePairs.isEmpty()) {
         // Show loading or empty state
         Box(
             modifier = Modifier
@@ -105,11 +107,9 @@ fun GameScreen(
         return
     }
     
-    // We know currentPair is not null here due to early return above
-    val pair = currentPair!!
-    
-    // Randomly decide which image is on left/right
-    val isAiOnLeft = remember(pair) { kotlin.random.Random.nextBoolean() }
+    val robotoSlabFont = FontFamily(
+        Font(R.font.roboto_slab, FontWeight.Normal)
+    )
     
     Box(
         modifier = Modifier
@@ -129,59 +129,49 @@ fun GameScreen(
             // Header with X button
             GameHeader(onClose = onBack)
             
-            // Question text - right under the icon, same position as globe
-            val robotoSlabFont = FontFamily(
-                Font(R.font.roboto_slab, FontWeight.Normal)
-            )
-            Text(
-                text = "Which one is AI?",
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = robotoSlabFont,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 16.dp)
-            )
-            
-            // Two images side by side - centered on screen
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                // Left image
-                GameImage(
-                    imageUrl = if (isAiOnLeft) pair.aiImageUrl else pair.realImageUrl,
-                    isAi = isAiOnLeft,
-                    onClick = {
-                        isCorrect = isAiOnLeft
-                        showResultDialog = true
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(300.dp) // Fixed shorter height
-                )
-                
-                // Right image
-                GameImage(
-                    imageUrl = if (isAiOnLeft) pair.realImageUrl else pair.aiImageUrl,
-                    isAi = !isAiOnLeft,
-                    onClick = {
-                        isCorrect = !isAiOnLeft
-                        showResultDialog = true
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(300.dp) // Fixed shorter height
-                )
+            // Render game based on current game type
+            Box(modifier = Modifier.weight(1f)) {
+                when (currentGameType) {
+                    GameType.WHICH_ONE_IS_AI -> {
+                        WhichOneIsAiGame(
+                            imagePairs = imagePairs,
+                            onAnswer = { correct ->
+                                isCorrect = correct
+                                showResultDialog = true
+                            },
+                            robotoSlabFont = robotoSlabFont
+                        )
+                    }
+                    GameType.FIND_ONE_AI -> {
+                        FindOneAiGame(
+                            imagePairs = imagePairs,
+                            onAnswer = { correct ->
+                                isCorrect = correct
+                                showResultDialog = true
+                            },
+                            robotoSlabFont = robotoSlabFont
+                        )
+                    }
+                    GameType.FIND_ONE_REAL -> {
+                        FindOneRealGame(
+                            imagePairs = imagePairs,
+                            onAnswer = { correct ->
+                                isCorrect = correct
+                                showResultDialog = true
+                            },
+                            robotoSlabFont = robotoSlabFont
+                        )
+                    }
+                    GameType.SWIPE_GAME -> {
+                        SwipeGame(
+                            imagePairs = imagePairs,
+                            onAnswer = { correct ->
+                                isCorrect = correct
+                                showResultDialog = true
+                            },
+                            robotoSlabFont = robotoSlabFont
+                        )
+                    }
                 }
             }
             
@@ -216,16 +206,14 @@ fun GameScreen(
                     updatedResults[questionIndex] = isCorrect
                     progressResults = updatedResults
                     
-                    // Move to next question or finish game
+                    // Move to next question or switch game type
                     if (questionIndex < 4) {
                         questionIndex++
-                        // Select a new random pair
-                        if (imagePairs.isNotEmpty()) {
-                            currentPair = imagePairs.random()
-                        }
                     } else {
-                        // Game finished (5 questions completed), go back to main screen
-                        onBack()
+                        // 5 questions completed, randomly select new game type
+                        questionIndex = 0
+                        progressResults = listOf(null, null, null, null, null)
+                        currentGameType = GameType.values().random()
                     }
                 }
             )
@@ -441,6 +429,307 @@ fun ResultDialog(
                     fontSize = 16.sp
                 )
             }
+        }
+    }
+}
+
+// Game Type 1: Which one is AI? (Current game)
+@Composable
+fun WhichOneIsAiGame(
+    imagePairs: List<ImagePair>,
+    onAnswer: (Boolean) -> Unit,
+    robotoSlabFont: FontFamily
+) {
+    var currentPair by remember { mutableStateOf<ImagePair?>(null) }
+    
+    LaunchedEffect(imagePairs) {
+        if (imagePairs.isNotEmpty()) {
+            currentPair = imagePairs.random()
+        }
+    }
+    
+    if (currentPair == null) return
+    
+    val pair = currentPair!!
+    val isAiOnLeft = remember(pair) { kotlin.random.Random.nextBoolean() }
+    
+    Text(
+        text = "Which one is AI?",
+        color = Color.White,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = robotoSlabFont,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp, bottom = 16.dp)
+    )
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GameImage(
+                imageUrl = if (isAiOnLeft) pair.aiImageUrl else pair.realImageUrl,
+                isAi = isAiOnLeft,
+                onClick = { onAnswer(isAiOnLeft) },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(300.dp)
+            )
+            
+            GameImage(
+                imageUrl = if (isAiOnLeft) pair.realImageUrl else pair.aiImageUrl,
+                isAi = !isAiOnLeft,
+                onClick = { onAnswer(!isAiOnLeft) },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(300.dp)
+            )
+        }
+    }
+}
+
+// Game Type 2: Find 1 AI (9 images: 8 real, 1 AI)
+@Composable
+fun FindOneAiGame(
+    imagePairs: List<ImagePair>,
+    onAnswer: (Boolean) -> Unit,
+    robotoSlabFont: FontFamily
+) {
+    var currentImages by remember { mutableStateOf<List<Pair<String, Boolean>>?>(null) }
+    var aiIndex by remember { mutableStateOf(-1) }
+    
+    LaunchedEffect(imagePairs) {
+        if (imagePairs.size >= 9) {
+            // Select 9 random pairs
+            val selectedPairs = imagePairs.shuffled().take(9)
+            // Pick one to be AI, rest are real
+            aiIndex = kotlin.random.Random.nextInt(9)
+            currentImages = selectedPairs.mapIndexed { index, pair ->
+                if (index == aiIndex) {
+                    pair.aiImageUrl to true
+                } else {
+                    pair.realImageUrl to false
+                }
+            }.shuffled()
+        }
+    }
+    
+    if (currentImages == null) return
+    
+    val shuffledImages = currentImages!!
+    val actualAiIndex = shuffledImages.indexOfFirst { it.second }
+    
+    Text(
+        text = "Find 1 AI",
+        color = Color.White,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = robotoSlabFont,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp, bottom = 16.dp)
+    )
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            repeat(3) { row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    repeat(3) { col ->
+                        val index = row * 3 + col
+                        if (index < shuffledImages.size) {
+                            val (imageUrl, isAi) = shuffledImages[index]
+                            GameImage(
+                                imageUrl = imageUrl,
+                                isAi = isAi,
+                                onClick = {
+                                    onAnswer(index == actualAiIndex)
+                                },
+                                modifier = Modifier
+                                    .size(100.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Game Type 3: Find 1 Real (9 images: 8 AI, 1 real)
+@Composable
+fun FindOneRealGame(
+    imagePairs: List<ImagePair>,
+    onAnswer: (Boolean) -> Unit,
+    robotoSlabFont: FontFamily
+) {
+    var currentImages by remember { mutableStateOf<List<Pair<String, Boolean>>?>(null) }
+    var realIndex by remember { mutableStateOf(-1) }
+    
+    LaunchedEffect(imagePairs) {
+        if (imagePairs.size >= 9) {
+            // Select 9 random pairs
+            val selectedPairs = imagePairs.shuffled().take(9)
+            // Pick one to be real, rest are AI
+            realIndex = kotlin.random.Random.nextInt(9)
+            currentImages = selectedPairs.mapIndexed { index, pair ->
+                if (index == realIndex) {
+                    pair.realImageUrl to false
+                } else {
+                    pair.aiImageUrl to true
+                }
+            }.shuffled()
+        }
+    }
+    
+    if (currentImages == null) return
+    
+    val shuffledImages = currentImages!!
+    val actualRealIndex = shuffledImages.indexOfFirst { !it.second }
+    
+    Text(
+        text = "Find 1 Real",
+        color = Color.White,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = robotoSlabFont,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp, bottom = 16.dp)
+    )
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            repeat(3) { row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    repeat(3) { col ->
+                        val index = row * 3 + col
+                        if (index < shuffledImages.size) {
+                            val (imageUrl, isAi) = shuffledImages[index]
+                            GameImage(
+                                imageUrl = imageUrl,
+                                isAi = isAi,
+                                onClick = {
+                                    onAnswer(index == actualRealIndex)
+                                },
+                                modifier = Modifier
+                                    .size(100.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Game Type 4: Swipe Game (swipe right for AI, left for real)
+@Composable
+fun SwipeGame(
+    imagePairs: List<ImagePair>,
+    onAnswer: (Boolean) -> Unit,
+    robotoSlabFont: FontFamily
+) {
+    var currentImageIndex by remember { mutableStateOf(0) }
+    var currentImage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    
+    LaunchedEffect(imagePairs, currentImageIndex) {
+        if (imagePairs.isNotEmpty() && currentImageIndex < imagePairs.size) {
+            val pair = imagePairs[currentImageIndex % imagePairs.size]
+            val isAi = kotlin.random.Random.nextBoolean()
+            currentImage = if (isAi) {
+                pair.aiImageUrl to true
+            } else {
+                pair.realImageUrl to false
+            }
+            dragOffset = 0f
+        }
+    }
+    
+    if (currentImage == null) return
+    
+    val (imageUrl, isAi) = currentImage!!
+    
+    Text(
+        text = "Swipe right if AI, left if Real",
+        color = Color.White,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = robotoSlabFont,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp, bottom = 16.dp)
+    )
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(400.dp)
+                .offset { IntOffset(dragOffset.roundToInt(), 0) }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            val threshold = size.width * 0.3f
+                            if (abs(dragOffset) > threshold) {
+                                // Swipe detected
+                                val swipedRight = dragOffset > 0
+                                val correct = (swipedRight && isAi) || (!swipedRight && !isAi)
+                                onAnswer(correct)
+                                // Move to next image
+                                currentImageIndex++
+                                dragOffset = 0f
+                            } else {
+                                // Reset position with animation
+                                dragOffset = 0f
+                            }
+                        }
+                    ) { change, dragAmount ->
+                        dragOffset += dragAmount.x
+                    }
+                }
+        ) {
+            GameImage(
+                imageUrl = imageUrl,
+                isAi = isAi,
+                onClick = { },
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
