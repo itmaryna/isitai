@@ -39,16 +39,16 @@ object PlanetState {
         divisions: List<SphereDivision>,
         color: Color
     ): Pair<List<SphereDivision>, Boolean> {
-        // Find uncolored divisions (white)
+        // Find uncolored divisions (white) - compare by value
         val uncoloredIndices = divisions.mapIndexedNotNull { index, division ->
-            if (division.color == WHITE_COLOR) index else null
+            if (division.color.value == WHITE_COLOR.value) index else null
         }
         
         if (uncoloredIndices.isEmpty()) {
             // All divisions are colored, find a division with opposite color to replace
-            val targetColor = if (color == GREEN_COLOR) PINK_COLOR else GREEN_COLOR
+            val targetColor = if (color.value == GREEN_COLOR.value) PINK_COLOR else GREEN_COLOR
             val oppositeColorIndices = divisions.mapIndexedNotNull { index, division ->
-                if (division.color == targetColor) index else null
+                if (division.color.value == targetColor.value) index else null
             }
             
             if (oppositeColorIndices.isNotEmpty()) {
@@ -84,7 +84,7 @@ object PlanetState {
      * Check if all divisions are colored
      */
     fun isPlanetFullyColored(divisions: List<SphereDivision>): Boolean {
-        return divisions.all { it.color != WHITE_COLOR }
+        return divisions.all { it.color.value != WHITE_COLOR.value }
     }
     
     /**
@@ -92,7 +92,7 @@ object PlanetState {
      */
     fun getPinkPercentage(divisions: List<SphereDivision>): Int {
         if (divisions.isEmpty()) return 0
-        val pinkCount = divisions.count { it.color == PINK_COLOR }
+        val pinkCount = divisions.count { it.color.value == PINK_COLOR.value }
         return ((pinkCount.toFloat() / divisions.size) * 100).toInt()
     }
 }

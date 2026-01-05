@@ -44,18 +44,19 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import com.google.android.gms.ads.MobileAds
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         // Set language based on saved preference or device language
         val language = LanguageManager.getSavedLanguage(this)
         LanguageManager.updateLocale(this, language)
-        
+
         // Initialize AdMob
         MobileAds.initialize(this) {}
-        
+
         enableEdgeToEdge()
         setContent {
             IsitaiTheme {
@@ -65,10 +66,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    
+
     override fun attachBaseContext(newBase: Context?) {
         super.attachBaseContext(
-            newBase?.let { 
+            newBase?.let {
                 val language = LanguageManager.getSavedLanguage(it)
                 LanguageManager.updateLocale(it, language)
             } ?: newBase
@@ -96,7 +97,7 @@ fun getTextFont(): FontFamily {
 fun getTitleFont(): FontFamily {
     val context = LocalContext.current
     val currentLanguage = LanguageManager.getSavedLanguage(context)
-    
+
     return if (currentLanguage == "uk") {
         // Ukrainian - use DelaGothicOne
         FontFamily(
@@ -113,81 +114,74 @@ fun getTitleFont(): FontFamily {
 @Composable
 fun MainScreen() {
     val context = LocalContext.current
-    
+
     // Navigation state
     var showGame by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    
+
     // State to hold the sphere divisions (1000 divisions: 25 rows × 40 columns)
-    // Always start with proper initialization (1/4 green, 1/4 pink)
+    // CRITICAL: Load saved state synchronously - this MUST happen first and ONLY here
     var divisions by remember {
-        mutableStateOf(PlanetState.initializePlanet(createDefaultDivisions()))
-    }
-    var previousDivisions by remember { mutableStateOf(divisions) }
-    var isInitialLoadComplete by remember { mutableStateOf(false) }
-    
-    // Load saved divisions on first launch (asynchronously) - only if valid
-    // This should only run once when the composable is first created
-    LaunchedEffect(Unit) {
-        if (!isInitialLoadComplete) {
-            val savedDivisions = PlanetPersistenceManager.loadDivisions(context)
-            // Only use saved state if it's valid AND has colored divisions AND has proper pink/green distribution
-            val isValidSavedState = savedDivisions != null && 
-                savedDivisions.size == 1000 && 
-                savedDivisions.any { it.color != PlanetState.WHITE_COLOR }
-            
-            // Additional validation: check if saved state has reasonable color distribution
-            // Must have at least some pink or green divisions (not all white)
-            val savedPinkCount = savedDivisions?.count { it.color == PlanetState.PINK_COLOR } ?: 0
-            val savedGreenCount = savedDivisions?.count { it.color == PlanetState.GREEN_COLOR } ?: 0
-            val savedWhiteCount = savedDivisions?.count { it.color == PlanetState.WHITE_COLOR } ?: 0
-            // Saved state is valid only if it has colored divisions (not all white)
-            val hasReasonableColors = savedPinkCount > 0 || savedGreenCount > 0
-            // Reject saved state if it's all white (would reset percentage to 0%)
-            val isNotAllWhite = savedWhiteCount < savedDivisions?.size ?: 1000
-            
-            if (isValidSavedState && hasReasonableColors && isNotAllWhite) {
-                // Use saved state
-                divisions = savedDivisions
-                previousDivisions = divisions
-            } else {
-                // If saved state is invalid, all white, or has no colors, clear it
-                if (savedDivisions != null) {
-                    PlanetPersistenceManager.clearSavedState(context)
-                }
-                // Ensure we have proper initialization (re-initialize if needed)
-                val currentPinkCount = divisions.count { it.color == PlanetState.PINK_COLOR }
-                val currentGreenCount = divisions.count { it.color == PlanetState.GREEN_COLOR }
-                // If we don't have proper initialization (should have ~250 pink and ~250 green), re-initialize
-                if (currentPinkCount < 200 || currentGreenCount < 200) {
-                    divisions = PlanetState.initializePlanet(createDefaultDivisions())
-                    previousDivisions = divisions
-                }
+        // Load saved state synchronously - this is the ONLY place we load it
+        val savedDivisions = PlanetPersistenceManager.loadDivisions(context)
+        if (savedDivisions != null && savedDivisions.size == 1000) {
+            // FIX: treat "colored" as ANY non-white division (not only exact pink/green matches)
+            val hasColoredDivisions = savedDivisions.any {
+                it.color.value != PlanetState.WHITE_COLOR.value
             }
-            isInitialLoadComplete = true
+
+            if (hasColoredDivisions) {
+                // ALWAYS use saved state if it has colored divisions - never overwrite it
+                // This preserves the exact percentage across app restarts
+                mutableStateOf(savedDivisions)
+            } else {
+                // Saved state exists but is all white (corrupted) - re-initialize
+                val initialized = PlanetState.initializePlanet(createDefaultDivisions())
+                PlanetPersistenceManager.saveDivisions(context, initialized)
+                mutableStateOf(initialized)
+            }
+        } else {
+            // Only initialize if NO saved state exists or it's invalid
+            val initialized = PlanetState.initializePlanet(createDefaultDivisions())
+            // Save immediately so it persists
+            PlanetPersistenceManager.saveDivisions(context, initialized)
+            mutableStateOf(initialized)
         }
     }
-    
-    // Save divisions whenever they change (but not during initial load)
+
+    // Track previous divisions to detect changes - initialize with current divisions
+    var previousDivisions by remember { mutableStateOf(divisions) }
+
+    // Save divisions whenever they change - save immediately
     LaunchedEffect(divisions) {
-        if (isInitialLoadComplete && divisions != previousDivisions) {
-            // Only save if divisions have colored cells and are valid
-            val hasColoredCells = divisions.any { it.color != PlanetState.WHITE_COLOR }
-            val isValidSize = divisions.size == 1000
-            if (hasColoredCells && isValidSize) {
-                PlanetPersistenceManager.saveDivisions(context, divisions)
-            }
+        if (divisions != previousDivisions && divisions.size == 1000) {
+            // Save immediately on every change - this is critical for persistence
+            // Use commit() to ensure synchronous write
+            PlanetPersistenceManager.saveDivisions(context, divisions)
             previousDivisions = divisions
         }
     }
-    
+
+    // Continuously save the state (every 100ms) to ensure it's always persisted
+    // This is critical - saves happen very frequently to prevent data loss
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(100) // Save every 100ms for maximum persistence
+            if (divisions.size == 1000) {
+                // Save current state periodically - this ensures state survives app kills
+                // This is the safety net that ensures state is always saved
+                PlanetPersistenceManager.saveDivisions(context, divisions)
+            }
+        }
+    }
+
     if (showSettings) {
         SettingsScreen(
             onBack = { showSettings = false }
         )
         return
     }
-    
+
     if (showGame) {
         GameScreen(
             onBack = { showGame = false },
@@ -199,19 +193,19 @@ fun MainScreen() {
                     PlanetState.PINK_COLOR
                 }
                 val (updated, _) = PlanetState.colorOneDivision(divisions, color)
+                // CRITICAL: Save FIRST before updating state to ensure latest state is always saved
+                // This prevents race conditions where periodic save might overwrite with older state
+                if (updated.size == 1000) {
+                    PlanetPersistenceManager.saveDivisions(context, updated)
+                }
+                // Then update state - this triggers LaunchedEffect which will also save
                 divisions = updated
+                previousDivisions = updated
             }
         )
         return
     }
-    
-    // Example: To change a division's color, use:
-    // divisions = divisions.updateDivisionColor(row = 5, col = 3, color = Color.Red)
-    // This will update the division at row 5, column 3 to red color
-    // 
-    // To color a percentage of divisions:
-    // divisions = divisions.colorPercentage(0.3f, Color(0xFF2DE7A7)) // 30% with color #2DE7A7
-    
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -229,7 +223,7 @@ fun MainScreen() {
         ) {
             // Top header section - fixed height, no spacing
             TopHeader(onSettingsClick = { showSettings = true })
-            
+
             // Sphere view - positioned right under the logo with no spacing
             // Using fillMaxWidth and fillMaxHeight to take remaining space
             Box(modifier = Modifier.weight(1f)) {
@@ -238,7 +232,7 @@ fun MainScreen() {
                     divisions = divisions
                 )
             }
-            
+
             // Pink percentage text - exactly right below the planet
             val pinkPercentage = PlanetState.getPinkPercentage(divisions)
             val textFont = getTextFont()
@@ -254,7 +248,7 @@ fun MainScreen() {
                     .offset(y = (-16).dp)
                     .padding(bottom = 8.dp)
             )
-            
+
             // Random phrase below the percentage text
             RandomPhrase(
                 modifier = Modifier
@@ -262,7 +256,7 @@ fun MainScreen() {
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 8.dp)
             )
-            
+
             // Save the planet button - positioned above the banner
             SavePlanetButton(
                 modifier = Modifier
@@ -271,7 +265,7 @@ fun MainScreen() {
                     .padding(bottom = 16.dp),
                 onStartGame = { showGame = true }
             )
-            
+
             // AdMob banner at the bottom - above navigation bar
             AdMobBanner(
                 modifier = Modifier
@@ -297,7 +291,7 @@ fun TopHeader(onSettingsClick: () -> Unit = {}) {
                 .size(203.dp)
                 .align(Alignment.Center)
         )
-        
+
         // Settings icon on the right - using Box instead of IconButton to avoid default padding
         Box(
             modifier = Modifier
@@ -423,11 +417,10 @@ fun RandomPhrase(
             "Save the planet: bully the bots with good taste."
         )
     }
-    
+
     val randomPhrase = remember { phrases.random() }
-    
     val textFont = getTextFont()
-    
+
     Text(
         text = randomPhrase,
         fontFamily = textFont,
@@ -447,7 +440,7 @@ fun SavePlanetButton(
     onStartGame: () -> Unit = {}
 ) {
     val titleFont = getTitleFont()
-    
+
     Box(
         modifier = modifier
             .background(

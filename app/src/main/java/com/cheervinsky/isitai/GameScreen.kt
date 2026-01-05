@@ -612,7 +612,7 @@ fun FinalResultDialog(
             Image(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
-                modifier = Modifier.size(64.dp)
+                modifier = Modifier.size(96.dp)
             )
             
             Text(
