@@ -96,7 +96,9 @@ fun isRealImage(imageUrl: String): Boolean {
 @Composable
 fun GameScreen(
     onBack: () -> Unit,
-    onAnswerResult: (Boolean) -> Unit = {}
+    onAnswerResult: (Boolean) -> Unit = {},
+    planetPinkPercentage: Int = 0, // Percentage of planet conquered by AI Unicorn
+    planetGreenPercentage: Int = 0 // Percentage of planet conquered by winners
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var videoPairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
@@ -377,12 +379,39 @@ fun GameScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 24.dp),
+                    .padding(top = 8.dp, bottom = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 ProgressIndicator(
                     results = progressResults,
                     count = progressBoxCount
+                )
+            }
+            
+            // Progress bar - shows overall planet progress with colors (below checkboxes)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GameProgressBar(
+                    planetPinkPercentage = planetPinkPercentage,
+                    planetGreenPercentage = planetGreenPercentage
+                )
+                
+                // Text showing percentage conquered by AI Unicorn
+                val robotoSlabFont = FontFamily(
+                    Font(R.font.roboto_slab, FontWeight.Normal)
+                )
+                Text(
+                    text = "$planetPinkPercentage% conquered!",
+                    fontFamily = robotoSlabFont,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
                 )
             }
 
@@ -542,6 +571,50 @@ fun GameHeader(
                 tint = Color.White,
                 modifier = Modifier.size(32.dp)
             )
+        }
+    }
+}
+
+@Composable
+fun GameProgressBar(
+    planetPinkPercentage: Int,
+    planetGreenPercentage: Int,
+    modifier: Modifier = Modifier
+) {
+    // Calculate percentages: pink (Unicorn), green (winners), and empty
+    val pinkPercent = (planetPinkPercentage / 100f).coerceIn(0f, 1f)
+    val greenPercent = (planetGreenPercentage / 100f).coerceIn(0f, 1f)
+    val emptyPercent = (1f - pinkPercent - greenPercent).coerceIn(0f, 1f)
+    
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.White.copy(alpha = 0.3f)) // Empty/unanswered part
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Pink part - Unicorn/AI conquered
+            if (pinkPercent > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(pinkPercent)
+                        .background(PlanetState.PINK_COLOR)
+                )
+            }
+            
+            // Green part - winners
+            if (greenPercent > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(greenPercent)
+                        .background(PlanetState.GREEN_COLOR)
+                )
+            }
         }
     }
 }
@@ -1210,6 +1283,9 @@ fun VideoSwipeGame(
                     val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
                     setMediaSource(mediaSource)
                     
+                    // Mute audio - set volume to 0
+                    volume = 0f
+                    
                     // Add error listener for debugging
                     addListener(object : Player.Listener {
                         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -1259,28 +1335,28 @@ fun VideoSwipeGame(
 
     val videoUrl = currentVideoUrl ?: return
 
-    Text(
-        text = stringResource(R.string.swipe_right_if_ai),
-        color = Color.White,
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 16.dp)
-    )
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 32.dp)
     ) {
-        Box(
+        Text(
+            text = stringResource(R.string.swipe_right_if_ai),
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = robotoSlabFont,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(400.dp)
+                .padding(top = 16.dp, bottom = 16.dp)
+        )
+        
+        // Video container - takes remaining space above checkboxes
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
                 .offset { IntOffset(dragOffset.roundToInt(), 0) }
                 .pointerInput(resetKey, currentVideoIndex) {
                     detectDragGestures(
@@ -1307,11 +1383,12 @@ fun VideoSwipeGame(
                     }
                 }
         ) {
-            // Video player with black background
+            // Video player with black background - centered and fitted
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black)
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
             ) {
                 player?.let { exoPlayer ->
                     AndroidView(
@@ -1323,7 +1400,8 @@ fun VideoSwipeGame(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                                 useController = false // Hide controls
-                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                // Use FIT to ensure video fits within container (good for vertical videos)
+                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                                 android.util.Log.d("VideoSwipeGame", "PlayerView created and player attached")
                             }
                         },

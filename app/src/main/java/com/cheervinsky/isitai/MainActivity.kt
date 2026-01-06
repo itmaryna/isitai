@@ -228,6 +228,8 @@ fun MainScreen() {
     }
 
     if (showGame) {
+        val pinkPercentage = PlanetState.getPinkPercentage(divisions)
+        val greenPercentage = PlanetState.getGreenPercentage(divisions)
         GameScreen(
             onBack = { showGame = false },
             onAnswerResult = { isCorrect ->
@@ -246,7 +248,9 @@ fun MainScreen() {
                 // Then update state - this triggers LaunchedEffect which will also save
                 divisions = updated
                 previousDivisions = updated
-            }
+            },
+            planetPinkPercentage = pinkPercentage,
+            planetGreenPercentage = greenPercentage
         )
         return
     }
