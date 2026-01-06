@@ -46,6 +46,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import android.view.ViewGroup
+import okhttp3.OkHttpClient
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+import java.security.SecureRandom
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -85,8 +99,11 @@ fun GameScreen(
     onAnswerResult: (Boolean) -> Unit = {}
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
+    var videoPairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
-    var currentGameType by remember { mutableStateOf<GameType>(GameType.values().random()) }
+    var currentGameTypeIndex by remember { mutableStateOf(0) } // Track current game type index for cycling
+    var availableGameTypes by remember { mutableStateOf<List<GameType>>(GameType.values().toList()) } // List of available game types (start with all)
+    var currentGameType by remember { mutableStateOf<GameType>(GameType.WHICH_ONE_IS_AI) } // Start with first game type
     var showQuickToast by remember { mutableStateOf(false) }
     var quickToastMessage by remember { mutableStateOf("") }
     var isQuickToastCorrect by remember { mutableStateOf(false) }
@@ -108,6 +125,13 @@ fun GameScreen(
         }
     }
     
+    // Update currentGameType when availableGameTypes or index changes
+    LaunchedEffect(availableGameTypes, currentGameTypeIndex) {
+        if (availableGameTypes.isNotEmpty() && currentGameTypeIndex < availableGameTypes.size) {
+            currentGameType = availableGameTypes[currentGameTypeIndex]
+        }
+    }
+    
     // Reset progressResults when game type changes
     LaunchedEffect(currentGameType) {
         questionIndex = 0
@@ -123,23 +147,54 @@ fun GameScreen(
         // Reset progress
         questionIndex = 0
         progressResults = listOf(null, null, null, null, null)
-        currentGameType = GameType.values().random()
+        currentGameTypeIndex = 0
 
-        // Fetch art list
-        val result = ArtRepository.fetchArtList()
-        result.onSuccess { artList ->
+        // Fetch art list and video list separately
+        val artResult = ArtRepository.fetchArtList()
+        val videoResult = ArtRepository.fetchVideoList()
+        
+        artResult.onSuccess { artList ->
             val pairs = ArtRepository.convertToImagePairs(artList)
             imagePairs = pairs
-            isLoading = false
+            android.util.Log.d("GameScreen", "Loaded ${pairs.size} image pairs")
         }.onFailure { error ->
-            // Log error for debugging
             android.util.Log.e("GameScreen", "Failed to fetch art list: ${error.message}", error)
-            isLoading = false
-            // Keep empty list to show "No images available"
         }
+        
+        videoResult.onSuccess { videoList ->
+            val videos = ArtRepository.convertToVideoPairs(videoList)
+            videoPairs = videos
+            android.util.Log.d("GameScreen", "Loaded ${videos.size} video pairs")
+            
+            // Build list of available game types (exclude VIDEO_SWIPE_GAME if no videos)
+            val gameTypes = if (videos.isEmpty()) {
+                GameType.values().filter { it != GameType.VIDEO_SWIPE_GAME }
+            } else {
+                GameType.values().toList()
+            }
+            availableGameTypes = gameTypes
+            currentGameType = gameTypes[0] // Start with first game type
+            currentGameTypeIndex = 0
+        }.onFailure { error ->
+            android.util.Log.e("GameScreen", "Failed to fetch video list: ${error.message}", error)
+            // If no videos available, exclude VIDEO_SWIPE_GAME
+            val gameTypes = GameType.values().filter { it != GameType.VIDEO_SWIPE_GAME }
+            availableGameTypes = gameTypes
+            currentGameType = gameTypes[0] // Start with first game type
+            currentGameTypeIndex = 0
+        }
+        
+        // Mark loading as complete after both fetches (success or failure)
+        isLoading = false
     }
 
-    if (isLoading || imagePairs.isEmpty()) {
+    // Check if we have content for the current game type
+    val hasContent = when (currentGameType) {
+        GameType.VIDEO_SWIPE_GAME -> videoPairs.isNotEmpty()
+        else -> imagePairs.isNotEmpty()
+    }
+    
+    if (isLoading || !hasContent) {
         // Show loading or empty state
         Box(
             modifier = Modifier
@@ -295,6 +350,19 @@ fun GameScreen(
                             resetKey = gameResetKey
                         )
                     }
+                    GameType.VIDEO_SWIPE_GAME -> {
+                        VideoSwipeGame(
+                            videoPairs = videoPairs,
+                            onAnswer = { correct, videoIsAi ->
+                                isCorrect = correct
+                                isQuickToastCorrect = correct
+                                showQuickToast = true
+                                quickToastMessage = if (correct) thatsRightText else thatsWrongText
+                            },
+                            robotoSlabFont = robotoSlabFont,
+                            resetKey = gameResetKey
+                        )
+                    }
                 }
             }
 
@@ -393,9 +461,16 @@ fun GameScreen(
                 total = progressBoxCount,
                 onDismiss = {
                     showFinalResultDialog = false
-                    // Reset and start new game
+                    // Reset and move to next game type in sequence
                     questionIndex = 0
-                    currentGameType = GameType.values().random()
+                    
+                    // Cycle to next game type
+                    if (availableGameTypes.isNotEmpty()) {
+                        currentGameTypeIndex = (currentGameTypeIndex + 1) % availableGameTypes.size
+                        currentGameType = availableGameTypes[currentGameTypeIndex]
+                        android.util.Log.d("GameScreen", "Moving to next game type: ${currentGameType} (index: $currentGameTypeIndex)")
+                    }
+                    
                     // progressResults will be reset by LaunchedEffect(currentGameType)
                     gameResetKey++ // Force image regeneration
                 }
@@ -697,7 +772,7 @@ fun WhichOneIsAiGame(
         color = Color.White,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = ultraFont,
+        fontFamily = robotoSlabFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
@@ -783,7 +858,7 @@ fun FindOneAiGame(
         color = Color.White,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = ultraFont,
+        fontFamily = robotoSlabFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
@@ -872,7 +947,7 @@ fun FindOneRealGame(
         color = Color.White,
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = ultraFont,
+        fontFamily = robotoSlabFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
@@ -985,7 +1060,7 @@ fun SwipeGame(
         color = Color.White,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = ultraFont,
+        fontFamily = robotoSlabFont,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
@@ -1034,6 +1109,212 @@ fun SwipeGame(
                 onClick = { },
                 modifier = Modifier.fillMaxSize()
             )
+        }
+    }
+}
+
+// Game Type 7: Video Swipe Game (swipe right for AI, left for real - videos)
+@Composable
+fun VideoSwipeGame(
+    videoPairs: List<ImagePair>,
+    onAnswer: (Boolean, Boolean) -> Unit, // (isCorrect, videoIsAiShown)
+    robotoSlabFont: FontFamily,
+    resetKey: Int // Regenerate random sequence when game resets
+) {
+    val context = LocalContext.current
+    var currentVideoIndex by remember { mutableStateOf(0) }
+    var currentVideoUrl by remember { mutableStateOf<String?>(null) }
+    var currentShownIsAi by remember { mutableStateOf(false) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    
+    // Create OkHttpClient with relaxed SSL (same as for images)
+    val okHttpClient = remember {
+        val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        })
+        
+        val sslContext = SSLContext.getInstance("SSL")
+        sslContext.init(null, trustAllCerts, SecureRandom())
+        
+        OkHttpClient.Builder()
+            .sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+    }
+
+    // Reset video index when game resets
+    LaunchedEffect(resetKey) {
+        currentVideoIndex = 0
+        dragOffset = 0f
+        currentVideoUrl = null
+        currentShownIsAi = false
+        player?.release()
+        player = null
+    }
+
+    // Round configuration: 5 questions per video round (matches 5 checkboxes)
+    val roundSize = 5
+
+    // One RNG per round reset (stable during the round, different across resets)
+    val roundRandom = remember(resetKey) {
+        kotlin.random.Random(System.currentTimeMillis() + resetKey * 31_337L)
+    }
+
+    // Shuffle pairs once per round so videos themselves are randomized
+    val shuffledPairs = remember(videoPairs, resetKey) {
+        if (videoPairs.isEmpty()) emptyList() else videoPairs.shuffled(roundRandom)
+    }
+
+    // Generate exactly 5 booleans for the round (AI=true, Real=false) and GUARANTEE a mix.
+    val videoTypeSequence = remember(resetKey, shuffledPairs) {
+        if (shuffledPairs.isEmpty()) {
+            emptyList<Boolean>()
+        } else {
+            val types = mutableListOf(true, false) + List(roundSize - 2) { roundRandom.nextBoolean() }
+            types.shuffled(roundRandom) // guaranteed at least one true and one false
+        }
+    }
+
+    LaunchedEffect(shuffledPairs, currentVideoIndex) {
+        if (shuffledPairs.isNotEmpty() && videoTypeSequence.isNotEmpty()) {
+            val pair = shuffledPairs[currentVideoIndex % shuffledPairs.size]
+            val showAi = videoTypeSequence[currentVideoIndex % roundSize]
+
+            currentShownIsAi = showAi
+            currentVideoUrl = if (showAi) pair.aiImageUrl else pair.realImageUrl
+            dragOffset = 0f
+            
+            // Release old player
+            player?.release()
+            
+            // Create new player for the video with custom OkHttp data source
+            val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+                .setUserAgent("IsItAI/1.0")
+            
+            val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
+            
+            val newPlayer = ExoPlayer.Builder(context)
+                .build()
+                .apply {
+                    val mediaItem = MediaItem.fromUri(currentVideoUrl!!)
+                    val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
+                    setMediaSource(mediaSource)
+                    
+                    // Add error listener for debugging
+                    addListener(object : Player.Listener {
+                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                            android.util.Log.e("VideoSwipeGame", "ExoPlayer error: ${error.message}", error)
+                            android.util.Log.e("VideoSwipeGame", "Error type: ${error.errorCode}, Video URL: $currentVideoUrl")
+                        }
+                        
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            android.util.Log.d("VideoSwipeGame", "Playback state: $playbackState")
+                        }
+                        
+                        override fun onIsPlayingChanged(isPlaying: Boolean) {
+                            android.util.Log.d("VideoSwipeGame", "Is playing: $isPlaying")
+                        }
+                    })
+                    
+                    prepare()
+                    playWhenReady = true
+                    repeatMode = Player.REPEAT_MODE_ONE // Loop the video
+                }
+            player = newPlayer
+            android.util.Log.d("VideoSwipeGame", "Created player for video: $currentVideoUrl")
+        }
+    }
+    
+    // Cleanup player when composable is disposed
+    androidx.compose.runtime.DisposableEffect(player) {
+        onDispose {
+            player?.release()
+        }
+    }
+
+    val videoUrl = currentVideoUrl ?: return
+
+    Text(
+        text = stringResource(R.string.swipe_right_if_ai),
+        color = Color.White,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = robotoSlabFont,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp, bottom = 16.dp)
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(400.dp)
+                .offset { IntOffset(dragOffset.roundToInt(), 0) }
+                .pointerInput(resetKey, currentVideoIndex) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            val threshold = size.width * 0.3f
+                            if (abs(dragOffset) > threshold) {
+                                val swipedRight = dragOffset > 0
+
+                                // Correctness rule:
+                                // - AI shown: swipe RIGHT = correct, LEFT = wrong
+                                // - Real shown: swipe LEFT = correct, RIGHT = wrong
+                                val correct = (swipedRight && currentShownIsAi) || (!swipedRight && !currentShownIsAi)
+
+                                onAnswer(correct, currentShownIsAi)
+
+                                currentVideoIndex++
+                                dragOffset = 0f
+                            } else {
+                                dragOffset = 0f
+                            }
+                        }
+                    ) { _, dragAmount ->
+                        dragOffset += dragAmount.x
+                    }
+                }
+        ) {
+            // Video player with black background
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                player?.let { exoPlayer ->
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                this.player = exoPlayer
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                useController = false // Hide controls
+                                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } ?: run {
+                    // Show loading text if player is not ready
+                    Text(
+                        text = "Loading video...",
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
         }
     }
 }
