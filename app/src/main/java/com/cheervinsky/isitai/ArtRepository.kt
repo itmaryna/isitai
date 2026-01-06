@@ -60,12 +60,27 @@ object ArtRepository {
     }
     
     fun convertToImagePairs(artList: ArtListResponse): List<ImagePair> {
+        val baseUrl = artList.baseReleaseUrl ?: ""
         return artList.items.mapNotNull { item ->
             // Only include items that have both links
             if (item.aiLink.isNotBlank() && item.artLink.isNotBlank()) {
+                // If links are relative, prepend baseReleaseUrl; if absolute, use as-is
+                val aiUrl = if (item.aiLink.startsWith("http://") || item.aiLink.startsWith("https://")) {
+                    item.aiLink
+                } else {
+                    baseUrl + item.aiLink
+                }
+                val realUrl = if (item.artLink.startsWith("http://") || item.artLink.startsWith("https://")) {
+                    item.artLink
+                } else {
+                    baseUrl + item.artLink
+                }
+                
+                android.util.Log.d("ArtRepository", "Image URLs - AI: $aiUrl, Real: $realUrl")
+                
                 ImagePair(
-                    aiImageUrl = item.aiLink,
-                    realImageUrl = item.artLink,
+                    aiImageUrl = aiUrl,
+                    realImageUrl = realUrl,
                     name = item.artName
                 )
             } else {

@@ -45,6 +45,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -390,6 +391,9 @@ fun GameImage(
     modifier: Modifier = Modifier,
     roundedCorners: Boolean = true
 ) {
+    val context = LocalContext.current
+    val imageLoader = (context as? MainActivity)?.imageLoader
+    
     Box(
         modifier = modifier
             .then(if (roundedCorners) Modifier.clip(RoundedCornerShape(16.dp)) else Modifier)
@@ -399,8 +403,15 @@ fun GameImage(
         AsyncImage(
             model = imageUrl,
             contentDescription = if (isAi) "AI Image" else "Real Image",
-            contentScale = ContentScale.Fit, // Fit image inside, don't crop
-            modifier = Modifier.fillMaxSize()
+            contentScale = ContentScale.Crop, // Crop to fill the space
+            modifier = Modifier.fillMaxSize(),
+            imageLoader = imageLoader ?: coil.ImageLoader(context), // Use custom ImageLoader if available, otherwise default
+            onError = { error ->
+                android.util.Log.e("GameImage", "Failed to load image: $imageUrl", error.result.throwable)
+            },
+            onSuccess = {
+                android.util.Log.d("GameImage", "Successfully loaded image: $imageUrl")
+            }
         )
     }
 }
