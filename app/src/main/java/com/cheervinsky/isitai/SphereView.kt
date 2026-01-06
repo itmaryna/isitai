@@ -3,6 +3,7 @@ package com.cheervinsky.isitai
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,6 +59,15 @@ fun SphereView(
     Canvas(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures { tapOffset ->
+                    // Always trigger popup on tap, regardless of which division
+                    if (onDivisionClick != null) {
+                        // Just pass any valid row/col to trigger the popup
+                        onDivisionClick(0, 0)
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { offset ->
@@ -415,5 +425,108 @@ fun List<SphereDivision>.colorPercentage(percentage: Float, color: Color): List<
             division
         }
     }
+}
+
+/**
+ * Finds which division contains the given tap point
+ * Returns (row, col) if found, null otherwise
+ */
+private fun findDivisionAtPoint(
+    tapX: Float,
+    tapY: Float,
+    centerX: Float,
+    centerY: Float,
+    radius: Float,
+    divisions: List<SphereDivision>,
+    rotationZ: Double
+): Pair<Int, Int>? {
+    val rows = 25
+    val cols = 40
+    
+    // Helper to project 3D to 2D (same as in createDivisionPathWithDepth)
+    fun projectTo2D(lat: Double, lon: Double): Pair<Offset, Float> {
+        val x3d = radius * cos(lat) * cos(lon)
+        val y3d = radius * cos(lat) * sin(lon)
+        val z3d = radius * sin(lat)
+        
+        val cosZ = cos(rotationZ)
+        val sinZ = sin(rotationZ)
+        val xAfterZ = x3d * cosZ - y3d * sinZ
+        val yAfterZ = x3d * sinZ + y3d * cosZ
+        val zAfterZ = z3d
+        
+        val tiltAngle = -PI / 2.0
+        val cosX = cos(tiltAngle)
+        val sinX = sin(tiltAngle)
+        val xRotated = xAfterZ
+        val yRotated = yAfterZ * cosX - zAfterZ * sinX
+        val zRotated = yAfterZ * sinX + zAfterZ * cosX
+        
+        val perspective = 1000f
+        val scale = (perspective / (perspective + zRotated.toFloat())).toFloat()
+        
+        val x2d = centerX + xRotated.toFloat() * scale
+        val y2d = centerY + yRotated.toFloat() * scale
+        
+        return Pair(Offset(x2d, y2d), zRotated.toFloat())
+    }
+    
+    // Check divisions from front to back (reverse depth order)
+    // We want to find the frontmost division that contains the point
+    val divisionsWithDepth = divisions.mapNotNull { division ->
+        if (division.row >= rows || division.col >= cols) return@mapNotNull null
+        
+        val latStart = PI * (division.row.toDouble() / rows - 0.5)
+        val latEnd = PI * ((division.row + 1).toDouble() / rows - 0.5)
+        val lonStart = 2 * PI * (division.col.toDouble() / cols)
+        val lonEnd = 2 * PI * ((division.col + 1).toDouble() / cols)
+        
+        val corners = listOf(
+            projectTo2D(latStart, lonStart),
+            projectTo2D(latStart, lonEnd),
+            projectTo2D(latEnd, lonEnd),
+            projectTo2D(latEnd, lonStart)
+        )
+        
+        val avgDepth = corners.map { it.second }.average().toFloat()
+        val offsets = corners.map { it.first }
+        
+        // Check if tap point is inside this division (using point-in-polygon test)
+        if (isPointInPolygon(Offset(tapX, tapY), offsets) && avgDepth > -radius * 0.5f) {
+            Pair(division, avgDepth)
+        } else {
+            null
+        }
+    }
+    
+    // Return the frontmost division (highest depth)
+    return divisionsWithDepth.maxByOrNull { it.second }?.first?.let { 
+        Pair(it.row, it.col) 
+    }
+}
+
+/**
+ * Point-in-polygon test using ray casting algorithm
+ */
+private fun isPointInPolygon(point: Offset, polygon: List<Offset>): Boolean {
+    if (polygon.size < 3) return false
+    
+    var inside = false
+    var j = polygon.size - 1
+    
+    for (i in polygon.indices) {
+        val xi = polygon[i].x
+        val yi = polygon[i].y
+        val xj = polygon[j].x
+        val yj = polygon[j].y
+        
+        val intersect = ((yi > point.y) != (yj > point.y)) &&
+                (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi)
+        
+        if (intersect) inside = !inside
+        j = i
+    }
+    
+    return inside
 }
 

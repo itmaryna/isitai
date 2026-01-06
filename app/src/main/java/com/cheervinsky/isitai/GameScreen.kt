@@ -1031,7 +1031,7 @@ fun FindOneRealGame(
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 16.dp)
+            .padding(top = 8.dp, bottom = 16.dp)
     )
 
     Box(

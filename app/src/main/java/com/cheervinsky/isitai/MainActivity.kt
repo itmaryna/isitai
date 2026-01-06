@@ -25,9 +25,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -275,11 +281,44 @@ fun MainScreen() {
 
             // Sphere view - positioned right under the logo with no spacing
             // Using fillMaxWidth and fillMaxHeight to take remaining space
-            Box(modifier = Modifier.weight(1f)) {
+            var showPhrasePopup by remember { mutableStateOf(false) }
+            var phrasePopupText by remember { mutableStateOf("") }
+            var phrasePopupPosition by remember { mutableStateOf<Offset?>(null) }
+            var sphereBoxSize by remember { mutableStateOf(IntSize.Zero) }
+            
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .onSizeChanged { size ->
+                        sphereBoxSize = size
+                    }
+            ) {
                 SphereView(
                     modifier = Modifier.fillMaxSize(),
-                    divisions = divisions
+                    divisions = divisions,
+                    onDivisionClick = { row, col ->
+                        // Get random phrase based on language
+                        val language = LanguageManager.getSavedLanguage(context)
+                        val phrase = PlanetPhrases.getRandomPhrase(language)
+                        phrasePopupText = phrase
+                        showPhrasePopup = true
+                        // Calculate approximate position near the tapped division
+                        // Position it near the center of the sphere area
+                        phrasePopupPosition = Offset(
+                            sphereBoxSize.width / 2f,
+                            sphereBoxSize.height * 0.3f // Position in upper part of sphere area
+                        )
+                    }
                 )
+                
+                // Show phrase popup
+                if (showPhrasePopup && phrasePopupPosition != null) {
+                    PlanetPhrasePopup(
+                        text = phrasePopupText,
+                        position = phrasePopupPosition!!,
+                        onDismiss = { showPhrasePopup = false }
+                    )
+                }
             }
 
             // Pink percentage text - exactly right below the planet
@@ -295,14 +334,6 @@ fun MainScreen() {
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .offset(y = (-16).dp)
-                    .padding(bottom = 8.dp)
-            )
-
-            // Random phrase below the percentage text
-            RandomPhrase(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
                     .padding(bottom = 8.dp)
             )
 
@@ -359,127 +390,55 @@ fun TopHeader(onSettingsClick: () -> Unit = {}) {
 }
 
 @Composable
-fun RandomPhrase(
-    modifier: Modifier = Modifier
+fun PlanetPhrasePopup(
+    text: String,
+    position: Offset,
+    onDismiss: () -> Unit
 ) {
-    val phrases = remember {
-        listOf(
-            "Check your croissant. If it's too perfect, it's probably synthetic.",
-            "If your cat suddenly writes poetry, the Unicorn got to it.",
-            "That \"vintage\" poster? Might be fresh out of a GPU oven.",
-            "If your selfie has better skin than you, suspicious.",
-            "If the pizza slice is perfectly symmetrical, run a scan.",
-            "Your barista's latte art might be AI propaganda foam.",
-            "If the sunset looks like a wallpaper ad, it's already late.",
-            "That \"handmade\" candle? Smells like machine learning.",
-            "If the dog has seven toes, congratulations: you found the bot.",
-            "If the burger looks like a billboard, it's probably fake.",
-            "If Santa's gifts have watermark vibes, blame the Unicorn.",
-            "Your horoscope might be written by a toaster with ambition.",
-            "If the snow falls in perfect loops, that's algorithm weather.",
-            "If your plant has flawless gradients, it's not a plant.",
-            "If the painting has \"too much aura,\" it's suspicious aura.",
-            "If your coworker says \"as an AI,\" believe them.",
-            "If the cake frosting has impossible physics, it's a render.",
-            "If the museum label says \"unknown,\" it means \"generated.\"",
-            "If the moon has studio lighting, it's a set.",
-            "If your ramen looks cinematic, it's a deepfake noodle.",
-            "If the coffee crema is too consistent, it's training data.",
-            "If the graffiti is too clean, it's corporate AI street art.",
-            "If the baby photo has adult teeth, that's the Unicorn's work.",
-            "If the travel photo has zero tourists, it's fiction.",
-            "If the clouds align like a logo, the sky got sponsored.",
-            "If the candle flame doesn't flicker, it's a simulation.",
-            "If the book cover screams \"bestseller,\" it's bot-driven hype.",
-            "If the sushi looks like jewelry, it's not food, it's content.",
-            "If the cocktail has impossible reflections, don't sip.",
-            "If the jeans have no wrinkles, that's not denim, that's deceit.",
-            "If the portrait eyes follow you, it's not haunted, it's trained.",
-            "If the landscape has perfect depth of field, it's suspiciously cinematic.",
-            "If the street is too empty, it's AI's dream city.",
-            "If the kitten has human hands, abort mission.",
-            "If your wallpaper says \"ultra realistic,\" it's definitely not.",
-            "If the bread crumb is too aesthetic, it's influencer-generated.",
-            "If your salad looks like stock footage, it is.",
-            "If the sculpture has flawless symmetry, that's machine pride.",
-            "If the hands look like spaghetti, you found the culprit.",
-            "If the shadow doesn't match the vibe, it's fake.",
-            "If the kiss looks like a perfume ad, it's probably synthetic romance.",
-            "If your crush's photos are too perfect, ask them to hold up three fingers.",
-            "If the dating profile has \"cinematic lighting,\" that's a red flag.",
-            "If the DM replies instantly with empathy, suspicious.",
-            "If the voice note sounds like a podcast host, it's not them.",
-            "If the love letter uses too many semicolons, it's AI flirting.",
-            "If the compliment feels handcrafted, it's probably manufactured.",
-            "If your \"ex\" has eight different faces, that's versioning.",
-            "If the pick-up line rhymes too well, it's generated confidence.",
-            "If the vibe is immaculate, it's probably artificial.",
-            "If your dog starts requesting a firmware update, it's over.",
-            "If the unicorn smiles, the planet gets a little more fake.",
-            "If the unicorn pouts, reality wins a tiny battle.",
-            "The Unicorn is not your friend. It's your content manager.",
-            "Every wrong guess feeds the Unicorn's ego.",
-            "Every correct guess deletes one fake snowflake.",
-            "Save the planet: stop liking suspiciously perfect art.",
-            "Reality called. It wants its textures back.",
-            "Today's mission: roast the bots, rescue the brushstrokes.",
-            "Guess right, or the Unicorn installs another filter on Earth.",
-            "If the fireworks form a perfect spiral, that's GPU confetti.",
-            "If the ocean wave loops seamlessly, that's stock simulation.",
-            "If the mountain is too crisp, it's a render range.",
-            "If the portrait skin looks airbrushed at the atomic level, it's fake.",
-            "If the hair has zero frizz, it's an illusion.",
-            "If the neon sign text is gibberish, it's AI handwriting.",
-            "If the streetlights glow like a music video, beware.",
-            "If the reflection shows a different universe, it's generated drama.",
-            "If the bokeh looks too tasteful, it's trained taste.",
-            "If the freckles are evenly distributed, that's suspicious math.",
-            "If the painting screams \"masterpiece\" in 4K, check twice.",
-            "If the sculpture looks like it came with a \"share\" button, it did.",
-            "If the portrait has perfect teeth, that's not art, that's marketing.",
-            "If the flowers have identical petals, nature didn't do that.",
-            "If the fabric folds look like origami, it's synthetic couture.",
-            "If the city skyline has no mess, it's imaginary.",
-            "If the street dog is too clean, it's a model.",
-            "If the sunset has a gradient like an app icon, it's suspicious.",
-            "If the painting has perfect noise, it's computed chaos.",
-            "If the shadows don't agree, the Unicorn is lying.",
-            "Your mission: separate the humans from the hallucinations.",
-            "Don't let the Unicorn replace your memories with \"enhanced\" versions.",
-            "Spot the fake, keep the planet classy.",
-            "Reality is scarce. Spend it wisely.",
-            "The Unicorn wants your attention. Give it your accuracy instead.",
-            "One wrong tap and the Unicorn learns your weaknesses.",
-            "If it looks like a masterpiece, it might be a machine's pickup line.",
-            "Art should have soul, not system requirements.",
-            "Keep the world real. Pixel by pixel.",
-            "The Unicorn is uploading. You are the firewall.",
-            "If the \"oil painting\" has perfect pores, that's not oil, that's code.",
-            "If the sketch is too clean, it's suspiciously polite.",
-            "If the brushstroke pattern repeats, that's not style, that's sampling.",
-            "If the signature looks like a captcha, it's probably one.",
-            "If the museum gift shop sells it instantly, it might be generated.",
-            "If the art makes you think \"wow, so crisp,\" be cautious.",
-            "If the eyes sparkle like UI buttons, it's content, not canvas.",
-            "If the photo feels like a dream you didn't have, it's the Unicorn.",
-            "If the image looks \"more real than real,\" it's definitely not.",
-            "Save the planet: bully the bots with good taste."
-        )
-    }
-
-    val randomPhrase = remember { phrases.random() }
-    val textFont = getTextFont()
-
-    Text(
-        text = randomPhrase,
-        fontFamily = textFont,
-        color = Color.White,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Normal,
-        textAlign = TextAlign.Center,
-        lineHeight = 22.sp,
-        modifier = modifier
+    val robotoSlabFont = FontFamily(
+        Font(R.font.roboto_slab, FontWeight.Normal)
     )
+    
+    // Auto-dismiss after 4 seconds
+    LaunchedEffect(text) {
+        kotlinx.coroutines.delay(4000)
+        onDismiss()
+    }
+    
+    // Overlay that covers the screen but allows clicking to dismiss
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        // Center the popup on the screen
+        Box(
+            modifier = Modifier
+                .background(
+                    color = Color(0xFF1A1A1A).copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(16.dp)
+                )
+                .border(
+                    width = 2.dp,
+                    color = Color(0xFF463775),
+                    shape = RoundedCornerShape(16.dp)
+                )
+                .padding(16.dp)
+                .clickable(onClick = onDismiss),
+        ) {
+            Text(
+                text = text,
+                fontFamily = robotoSlabFont,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                lineHeight = 20.sp,
+                modifier = Modifier.widthIn(max = 280.dp)
+            )
+        }
+    }
 }
 
 @Composable
