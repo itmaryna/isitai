@@ -96,9 +96,27 @@ fun GameScreen(
     var isSwipeGame by remember { mutableStateOf(false) }
     var swipeImageIsAi by remember { mutableStateOf(false) }
     var currentGameTypeForToast by remember { mutableStateOf<GameType?>(null) }
-    var questionIndex by remember { mutableStateOf(0) } // Track current question (0-4)
-    var progressResults by remember { mutableStateOf<List<Boolean?>>(listOf(null, null, null, null, null)) } // Track results for 5 questions
+    var questionIndex by remember { mutableStateOf(0) } // Track current question
+    var progressResults by remember { mutableStateOf<List<Boolean?>>(listOf(null, null, null, null, null)) } // Track results
     var gameResetKey by remember { mutableStateOf(0) } // Key to force image regeneration only on game reset
+    
+    // Calculate number of progress boxes based on game type
+    val progressBoxCount = remember(currentGameType) {
+        when (currentGameType) {
+            GameType.FIND_ONE_AI_4, GameType.FIND_ONE_REAL_4 -> 4
+            else -> 5
+        }
+    }
+    
+    // Reset progressResults when game type changes
+    LaunchedEffect(currentGameType) {
+        questionIndex = 0
+        val count = when (currentGameType) {
+            GameType.FIND_ONE_AI_4, GameType.FIND_ONE_REAL_4 -> 4
+            else -> 5
+        }
+        progressResults = List(count) { null }
+    }
 
     // Reset progress and fetch art list when screen opens
     LaunchedEffect(Unit) {
@@ -280,7 +298,7 @@ fun GameScreen(
                 }
             }
 
-            // Progress indicator with 5 checkboxes
+            // Progress indicator - 4 boxes for 4-image games, 5 for others
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -288,7 +306,8 @@ fun GameScreen(
                 contentAlignment = Alignment.Center
             ) {
                 ProgressIndicator(
-                    results = progressResults
+                    results = progressResults,
+                    count = progressBoxCount
                 )
             }
 
@@ -333,10 +352,11 @@ fun GameScreen(
                         onAnswerResult(false)
 
                         // Move to next checkbox
-                        if (questionIndex < 4) {
+                        val maxIndex = progressBoxCount - 1
+                        if (questionIndex < maxIndex) {
                             questionIndex++
                         } else {
-                            // All 5 checkboxes are filled, show final result
+                            // All checkboxes are filled, show final result
                             val score = progressResults.count { it == true }
                             finalScore = score
                             showFinalResultDialog = true
@@ -351,10 +371,11 @@ fun GameScreen(
                     onAnswerResult(isCorrect)
 
                     // Move to next question or show final result
-                    if (questionIndex < 4) {
+                    val maxIndex = progressBoxCount - 1
+                    if (questionIndex < maxIndex) {
                         questionIndex++
                     } else {
-                        // 5 questions completed, show final result
+                        // All questions completed, show final result
                         val score = progressResults.count { it == true }
                         finalScore = score
                         showFinalResultDialog = true
@@ -369,13 +390,13 @@ fun GameScreen(
         if (showFinalResultDialog) {
             FinalResultDialog(
                 score = finalScore,
-                total = 5,
+                total = progressBoxCount,
                 onDismiss = {
                     showFinalResultDialog = false
                     // Reset and start new game
                     questionIndex = 0
-                    progressResults = listOf(null, null, null, null, null)
                     currentGameType = GameType.values().random()
+                    // progressResults will be reset by LaunchedEffect(currentGameType)
                     gameResetKey++ // Force image regeneration
                 }
             )
@@ -446,6 +467,7 @@ fun GameHeader(
 @Composable
 fun ProgressIndicator(
     results: List<Boolean?>,
+    count: Int = 5,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -453,10 +475,10 @@ fun ProgressIndicator(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        repeat(5) { index ->
+        repeat(count) { index ->
             ProgressBox(
                 isCorrect = results.getOrNull(index),
-                modifier = if (index < 4) Modifier.padding(end = 8.dp) else Modifier
+                modifier = if (index < count - 1) Modifier.padding(end = 8.dp) else Modifier
             )
         }
     }
