@@ -3,8 +3,10 @@ package com.cheervinsky.isitai
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -81,9 +83,24 @@ fun OnboardingScreen(
     var screenWidth by remember { mutableIntStateOf(0) }
     
     // Update current page when scroll position changes
-    LaunchedEffect(listState.firstVisibleItemIndex) {
-        currentPage = listState.firstVisibleItemIndex
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        val offset = listState.firstVisibleItemScrollOffset
+        val itemWidth = screenWidth
+        if (itemWidth > 0) {
+            // If scrolled more than 50% of the item width, consider it the next page
+            val threshold = itemWidth / 2
+            currentPage = if (offset > threshold) {
+                listState.firstVisibleItemIndex + 1
+            } else {
+                listState.firstVisibleItemIndex
+            }.coerceIn(0, slides.size - 1)
+        } else {
+            currentPage = listState.firstVisibleItemIndex
+        }
     }
+    
+    // Add snap behavior for page-by-page swiping
+    val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState)
     
     Box(
         modifier = Modifier
@@ -96,11 +113,10 @@ fun OnboardingScreen(
         LazyRow(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(0.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            flingBehavior = snapBehavior
         ) {
-            items(slides.size) { index ->
-                val slide = slides[index]
-                
+            itemsIndexed(slides) { index, slide ->
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -131,9 +147,31 @@ fun OnboardingScreen(
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     
+                    // Page indicators under the text
+                    Spacer(modifier = Modifier.height(32.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(slides.size) { indicatorIndex ->
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        color = if (indicatorIndex == currentPage) Color.White else Color.White.copy(alpha = 0.3f),
+                                        shape = RoundedCornerShape(4.dp)
+                                    )
+                            )
+                            if (indicatorIndex < slides.size - 1) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                        }
+                    }
+                    
                     // Show button on last slide
                     if (index == slides.size - 1) {
-                        Spacer(modifier = Modifier.height(48.dp))
+                        Spacer(modifier = Modifier.height(32.dp))
                         
                         Box(
                             modifier = Modifier
@@ -162,25 +200,6 @@ fun OnboardingScreen(
                         }
                     }
                 }
-            }
-        }
-        
-        // Page indicators at the bottom
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            repeat(slides.size) { index ->
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(
-                            color = if (index == currentPage) Color.White else Color.White.copy(alpha = 0.3f),
-                            shape = RoundedCornerShape(4.dp)
-                        )
-                )
             }
         }
     }
