@@ -142,6 +142,26 @@ fun GameScreen(
         progressResults = List(count) { null }
     }
 
+    // Update available game types whenever videoPairs changes
+    LaunchedEffect(videoPairs) {
+        // Build list of available game types (exclude VIDEO_SWIPE_GAME if no videos)
+        val gameTypes = if (videoPairs.isEmpty()) {
+            GameType.values().filter { it != GameType.VIDEO_SWIPE_GAME }
+        } else {
+            GameType.values().toList()
+        }
+        availableGameTypes = gameTypes
+        
+        // Ensure current index is valid
+        if (currentGameTypeIndex >= gameTypes.size) {
+            currentGameTypeIndex = 0
+        }
+        if (gameTypes.isNotEmpty()) {
+            currentGameType = gameTypes[currentGameTypeIndex]
+        }
+        android.util.Log.d("GameScreen", "Updated available game types: ${gameTypes.size} types, videos: ${videoPairs.size}, current: ${currentGameType}")
+    }
+
     // Reset progress and fetch art list when screen opens
     LaunchedEffect(Unit) {
         // Reset progress
@@ -165,23 +185,10 @@ fun GameScreen(
             val videos = ArtRepository.convertToVideoPairs(videoList)
             videoPairs = videos
             android.util.Log.d("GameScreen", "Loaded ${videos.size} video pairs")
-            
-            // Build list of available game types (exclude VIDEO_SWIPE_GAME if no videos)
-            val gameTypes = if (videos.isEmpty()) {
-                GameType.values().filter { it != GameType.VIDEO_SWIPE_GAME }
-            } else {
-                GameType.values().toList()
-            }
-            availableGameTypes = gameTypes
-            currentGameType = gameTypes[0] // Start with first game type
-            currentGameTypeIndex = 0
         }.onFailure { error ->
             android.util.Log.e("GameScreen", "Failed to fetch video list: ${error.message}", error)
-            // If no videos available, exclude VIDEO_SWIPE_GAME
-            val gameTypes = GameType.values().filter { it != GameType.VIDEO_SWIPE_GAME }
-            availableGameTypes = gameTypes
-            currentGameType = gameTypes[0] // Start with first game type
-            currentGameTypeIndex = 0
+            // Set empty list if fetch fails
+            videoPairs = emptyList()
         }
         
         // Mark loading as complete after both fetches (success or failure)
@@ -1208,14 +1215,27 @@ fun VideoSwipeGame(
                         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                             android.util.Log.e("VideoSwipeGame", "ExoPlayer error: ${error.message}", error)
                             android.util.Log.e("VideoSwipeGame", "Error type: ${error.errorCode}, Video URL: $currentVideoUrl")
+                            android.util.Log.e("VideoSwipeGame", "Error cause: ${error.cause?.message}")
                         }
                         
                         override fun onPlaybackStateChanged(playbackState: Int) {
-                            android.util.Log.d("VideoSwipeGame", "Playback state: $playbackState")
+                            val stateName = when(playbackState) {
+                                Player.STATE_IDLE -> "IDLE"
+                                Player.STATE_BUFFERING -> "BUFFERING"
+                                Player.STATE_READY -> "READY"
+                                Player.STATE_ENDED -> "ENDED"
+                                else -> "UNKNOWN"
+                            }
+                            android.util.Log.d("VideoSwipeGame", "Playback state: $stateName ($playbackState)")
                         }
                         
                         override fun onIsPlayingChanged(isPlaying: Boolean) {
                             android.util.Log.d("VideoSwipeGame", "Is playing: $isPlaying")
+                        }
+                        
+                        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                            val uri = mediaItem?.localConfiguration?.uri ?: mediaItem?.mediaId
+                            android.util.Log.d("VideoSwipeGame", "Media item transition: $uri")
                         }
                     })
                     
@@ -1228,10 +1248,12 @@ fun VideoSwipeGame(
         }
     }
     
-    // Cleanup player when composable is disposed
-    androidx.compose.runtime.DisposableEffect(player) {
+    // Cleanup player only when composable is fully disposed (not when player changes)
+    androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
+            android.util.Log.d("VideoSwipeGame", "Disposing player on composable disposal")
             player?.release()
+            player = null
         }
     }
 
@@ -1302,6 +1324,14 @@ fun VideoSwipeGame(
                                 )
                                 useController = false // Hide controls
                                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                android.util.Log.d("VideoSwipeGame", "PlayerView created and player attached")
+                            }
+                        },
+                        update = { view ->
+                            // Update player reference if it changed
+                            if (view.player != exoPlayer) {
+                                view.player = exoPlayer
+                                android.util.Log.d("VideoSwipeGame", "PlayerView updated with new player")
                             }
                         },
                         modifier = Modifier.fillMaxSize()

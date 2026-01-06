@@ -45,6 +45,27 @@ object ArtRepository {
             result = fetchFromUrl(VIDEO_JSON_URL_FALLBACK)
         }
         
+        // If both video URLs failed, try fetching from artlist and filter for videos
+        if (result.isFailure) {
+            android.util.Log.d("ArtRepository", "Video list URLs failed, trying to extract videos from artlist...")
+            val artListResult = fetchArtList()
+            artListResult.onSuccess { artList ->
+                // Filter artlist to only include video items (.mp4)
+                val videoItems = artList.items.filter { item ->
+                    val aiIsVideo = item.aiLink.lowercase().endsWith(".mp4")
+                    val realIsVideo = item.artLink.lowercase().endsWith(".mp4")
+                    aiIsVideo && realIsVideo
+                }
+                if (videoItems.isNotEmpty()) {
+                    android.util.Log.d("ArtRepository", "Found ${videoItems.size} video items in artlist")
+                    val videoArtList = artList.copy(items = videoItems)
+                    result = Result.success(videoArtList)
+                } else {
+                    android.util.Log.d("ArtRepository", "No video items found in artlist")
+                }
+            }
+        }
+        
         result
     }
     
