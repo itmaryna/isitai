@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             IsitaiTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) {
-                    MainScreen()
+                    AppContent()
                 }
             }
         }
@@ -160,6 +160,21 @@ fun getTitleFont(): FontFamily {
             Font(R.font.ultra_regular, FontWeight.Normal)
         )
     }
+}
+
+@Composable
+fun AppContent() {
+    val context = LocalContext.current
+    var showOnboarding by remember { mutableStateOf(!OnboardingManager.hasSeenOnboarding(context)) }
+    
+    if (showOnboarding) {
+        OnboardingScreen(
+            onComplete = { showOnboarding = false }
+        )
+        return
+    }
+    
+    MainScreen()
 }
 
 @Composable
