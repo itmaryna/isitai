@@ -1,5 +1,6 @@
 package com.cheervinsky.isitai
 
+import android.view.ViewGroup
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,16 +11,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
@@ -28,49 +26,103 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.cheervinsky.isitai.R
+import okhttp3.OkHttpClient
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 data class OnboardingSlide(
     val text: String,
-    val showIcon: Boolean = false
+    val showIcon: Boolean = false,
+    val videoUrl: String? = null, // Can be asset filename or full URL
+    val videoPosition: VideoPosition = VideoPosition.BelowText
 )
+
+enum class VideoPosition {
+    AboveText,
+    ReplaceIcon,
+    BelowText
+}
+
+fun getVideoUrl(context: android.content.Context, filename: String): String {
+    // Return just the filename - we'll handle asset loading in the player
+    // The filename will be used to load from assets folder
+    return filename
+}
 
 @Composable
 fun OnboardingScreen(
     onComplete: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val language = LanguageManager.getSavedLanguage(context)
     
     val robotoSlabFont = FontFamily(
         Font(R.font.roboto_slab, FontWeight.Normal)
     )
     
-    // Define slides based on language
-    val slides = remember(language) {
+    val slides = remember(language, context) {
         if (language == "uk") {
             listOf(
                 OnboardingSlide("Світ перейшов під нове керівництво."),
-                OnboardingSlide("ШІ захоплює планету.\nТихо.\nЕфективно."),
-                OnboardingSlide("Злий ШІ-Єдиноріг поширює синтетичний хаос на все, що ти бачиш.", showIcon = true),
+                OnboardingSlide(
+                    "ШІ захоплює планету.\nТихо.\nЕфективно.",
+                    videoUrl = getVideoUrl(context, "20260105_0030_New Video_storyboard_01ke5nhvvwfv38jf5rwpm10v24.mp4"),
+                    videoPosition = VideoPosition.AboveText
+                ),
+                OnboardingSlide(
+                    "Злий ШІ-Єдиноріг поширює синтетичний хаос на все, що ти бачиш.",
+                    showIcon = false,
+                    videoUrl = getVideoUrl(context, "20260107_1740_New Video_simple_compose_01kecn8gwbeg6rkhjr1y32yrch.mp4"),
+                    videoPosition = VideoPosition.ReplaceIcon
+                ),
                 OnboardingSlide("Ти — останній людський файрвол."),
                 OnboardingSlide("Твоя місія: викрий підробку.\nЗахисти справжнє."),
                 OnboardingSlide("Кожен раунд: виріши, що створив ШІ…\nа що — реальне."),
                 OnboardingSlide("Кожна помилка підживлює вторгнення."),
-                OnboardingSlide("Програш = планета стає рожевою."),
+                OnboardingSlide(
+                    "Програш = планета стає рожевою.",
+                    videoUrl = getVideoUrl(context, "20260104_2255_New Video_storyboard_01ke5g4t8ef6hbrz8c25ppsg1r.mp4"),
+                    videoPosition = VideoPosition.BelowText
+                ),
                 OnboardingSlide("Перемога = ти повертаєш її в зелений."),
                 OnboardingSlide("Починай зараз.\nРеальність сама себе не врятує.", showIcon = false)
             )
         } else {
             listOf(
                 OnboardingSlide("The world is under new management."),
-                OnboardingSlide("AI is conquering the planet.\nQuietly.\nEfficiently."),
-                OnboardingSlide("An evil AI Unicorn is spreading synthetic chaos across everything you see.", showIcon = true),
+                OnboardingSlide(
+                    "AI is conquering the planet.\nQuietly.\nEfficiently.",
+                    videoUrl = getVideoUrl(context, "20260105_0030_New Video_storyboard_01ke5nhvvwfv38jf5rwpm10v24.mp4"),
+                    videoPosition = VideoPosition.AboveText
+                ),
+                OnboardingSlide(
+                    "An evil AI Unicorn is spreading synthetic chaos across everything you see.",
+                    showIcon = false,
+                    videoUrl = getVideoUrl(context, "20260107_1740_New Video_simple_compose_01kecn8gwbeg6rkhjr1y32yrch.mp4"),
+                    videoPosition = VideoPosition.ReplaceIcon
+                ),
                 OnboardingSlide("You're the last human firewall."),
                 OnboardingSlide("Your mission: spot the fake.\nProtect what's real."),
                 OnboardingSlide("Each round: decide what's AI…\nand what's real."),
                 OnboardingSlide("Every mistake feeds the invasion."),
-                OnboardingSlide("Lose = the planet turns pink"),
+                OnboardingSlide(
+                    "Lose = the planet turns pink",
+                    videoUrl = getVideoUrl(context, "20260104_2255_New Video_storyboard_01ke5g4t8ef6hbrz8c25ppsg1r.mp4"),
+                    videoPosition = VideoPosition.BelowText
+                ),
                 OnboardingSlide("Win = you push it back to green."),
                 OnboardingSlide("Start now.\nReality won't save itself.", showIcon = false)
             )
@@ -82,12 +134,10 @@ fun OnboardingScreen(
     val density = LocalDensity.current
     var screenWidth by remember { mutableIntStateOf(0) }
     
-    // Update current page when scroll position changes
     LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
         val offset = listState.firstVisibleItemScrollOffset
         val itemWidth = screenWidth
         if (itemWidth > 0) {
-            // If scrolled more than 50% of the item width, consider it the next page
             val threshold = itemWidth / 2
             currentPage = if (offset > threshold) {
                 listState.firstVisibleItemIndex + 1
@@ -99,7 +149,6 @@ fun OnboardingScreen(
         }
     }
     
-    // Add snap behavior for page-by-page swiping
     val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState)
     
     Box(
@@ -117,87 +166,132 @@ fun OnboardingScreen(
             flingBehavior = snapBehavior
         ) {
             itemsIndexed(slides) { index, slide ->
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .width(with(density) { screenWidth.toDp() })
-                        .padding(horizontal = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
                 ) {
-                    // Show icon on slide 3 (index 2)
-                    if (slide.showIcon) {
-                        Image(
-                            painter = painterResource(id = R.drawable.unicorn_icon),
-                            contentDescription = "Unicorn Icon",
-                            modifier = Modifier
-                                .size(120.dp)
-                                .padding(bottom = 32.dp)
-                        )
-                    }
-                    
-                    Text(
-                        text = slide.text,
-                        fontFamily = robotoSlabFont,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 32.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    
-                    // Page indicators under the text
-                    Spacer(modifier = Modifier.height(32.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 32.dp)
+                            .then(
+                                if (index == 1 && slide.videoUrl != null && slide.videoPosition == VideoPosition.AboveText) {
+                                    Modifier.padding(top = 100.dp) // Move content down more on slide 2
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        repeat(slides.size) { indicatorIndex ->
+                        if (index == slides.size - 1) {
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
                                     .background(
-                                        color = if (indicatorIndex == currentPage) Color.White else Color.White.copy(alpha = 0.3f),
-                                        shape = RoundedCornerShape(4.dp)
+                                        color = Color(0xFF1A0F3D),
+                                        shape = RoundedCornerShape(50.dp)
                                     )
+                                    .clickable {
+                                        OnboardingManager.setOnboardingShown(context)
+                                        onComplete()
+                                    }
+                                    .padding(vertical = 16.dp, horizontal = 32.dp)
+                            ) {
+                                Text(
+                                    text = if (language == "uk") {
+                                        "Починай зараз. Реальність сама себе не врятує."
+                                    } else {
+                                        "Start now. Reality won't save itself."
+                                    },
+                                    fontFamily = robotoSlabFont,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            // Add spacer for video above text (video is positioned outside Column)
+                            if (slide.videoUrl != null && slide.videoPosition == VideoPosition.AboveText) {
+                                Spacer(modifier = Modifier.height(100.dp)) // Space for video positioning, moved down
+                            }
+                            
+                            if (slide.showIcon && slide.videoUrl == null) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.unicorn_icon),
+                                    contentDescription = "Unicorn Icon",
+                                    modifier = Modifier
+                                        .size(120.dp)
+                                        .padding(bottom = 32.dp)
+                                )
+                            } else if (slide.videoUrl != null && slide.videoPosition == VideoPosition.ReplaceIcon) {
+                                OnboardingVideoPlayer(
+                                    videoUrl = slide.videoUrl,
+                                    isVisible = index == currentPage,
+                                    modifier = Modifier
+                                        .fillMaxWidth() // Full phone width - edge to edge
+                                        .height(300.dp) // Same size as step 2 video
+                                        .padding(bottom = 32.dp)
+                                )
+                            }
+                            
+                            Text(
+                                text = slide.text,
+                                fontFamily = robotoSlabFont,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 32.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
-                            if (indicatorIndex < slides.size - 1) {
-                                Spacer(modifier = Modifier.width(8.dp))
+                            
+                            if (slide.videoUrl != null && slide.videoPosition == VideoPosition.BelowText) {
+                                Spacer(modifier = Modifier.height(24.dp))
+                                OnboardingVideoPlayer(
+                                    videoUrl = slide.videoUrl,
+                                    isVisible = index == currentPage,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(300.dp) // Same size as slide 2 and 3
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(32.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                repeat(slides.size) { indicatorIndex ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(
+                                                color = if (indicatorIndex == currentPage) Color.White else Color.White.copy(alpha = 0.3f),
+                                                shape = RoundedCornerShape(4.dp)
+                                            )
+                                    )
+                                    if (indicatorIndex < slides.size - 1) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+                                }
                             }
                         }
                     }
                     
-                    // Show button on last slide
-                    if (index == slides.size - 1) {
-                        Spacer(modifier = Modifier.height(32.dp))
-                        
-                        Box(
+                    // Video above text - positioned outside Column to go edge-to-edge, full phone width
+                    if (index != slides.size - 1 && slide.videoUrl != null && slide.videoPosition == VideoPosition.AboveText) {
+                        OnboardingVideoPlayer(
+                            videoUrl = slide.videoUrl,
+                            isVisible = index == currentPage,
                             modifier = Modifier
-                                .background(
-                                    color = Color(0xFF1A0F3D),
-                                    shape = RoundedCornerShape(50.dp)
-                                )
-                                .clickable {
-                                    OnboardingManager.setOnboardingShown(context)
-                                    onComplete()
-                                }
-                                .padding(vertical = 16.dp, horizontal = 32.dp)
-                        ) {
-                            Text(
-                                text = if (language == "uk") {
-                                    "Починай зараз. Реальність сама себе не врятує."
-                                } else {
-                                    "Start now. Reality won't save itself."
-                                },
-                                fontFamily = robotoSlabFont,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.White,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                                .fillMaxWidth() // Full phone width - edge to edge
+                                .height(300.dp) // Bigger height
+                                .align(Alignment.Center)
+                                .offset(y = (-110).dp) // Position above the centered text, moved up more
+                        )
                     }
                 }
             }
@@ -205,3 +299,142 @@ fun OnboardingScreen(
     }
 }
 
+@Composable
+fun OnboardingVideoPlayer(
+    videoUrl: String,
+    isVisible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var player by remember(videoUrl) { mutableStateOf<ExoPlayer?>(null) }
+
+    // Create OkHttpClient with relaxed SSL (same as working video game)
+    val okHttpClient = remember {
+        val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        })
+        
+        val sslContext = SSLContext.getInstance("SSL")
+        sslContext.init(null, trustAllCerts, SecureRandom())
+        
+        OkHttpClient.Builder()
+            .sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+    }
+
+    // Create player inside LaunchedEffect (same pattern as working video game)
+    LaunchedEffect(videoUrl) {
+        // Release old player if exists
+        player?.release()
+        
+        android.util.Log.d("OnboardingVideoPlayer", "Creating player for video: $videoUrl")
+        
+        val newPlayer = ExoPlayer.Builder(context)
+            .build()
+            .apply {
+                // Check if videoUrl is an asset filename (no http/https)
+                val mediaItem = if (videoUrl.startsWith("http://") || videoUrl.startsWith("https://")) {
+                    // Remote URL - use OkHttp data source
+                    val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+                        .setUserAgent("IsItAI/1.0")
+                    val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
+                    val source = MediaItem.fromUri(videoUrl)
+                    val mediaSource = mediaSourceFactory.createMediaSource(source)
+                    setMediaSource(mediaSource)
+                    source
+                } else {
+                    // Asset file - load from assets folder using asset:// URI
+                    val assetUri = android.net.Uri.parse("asset:///$videoUrl")
+                    val mediaItem = MediaItem.fromUri(assetUri)
+                    // Use DefaultDataSourceFactory which handles assets automatically
+                    val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context)
+                    val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
+                    val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
+                    setMediaSource(mediaSource)
+                    mediaItem
+                }
+                
+                // Mute audio - set volume to 0
+                volume = 0f
+                
+                // Add error listener for debugging
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        android.util.Log.e("OnboardingVideoPlayer", "ExoPlayer error: ${error.message}", error)
+                        android.util.Log.e("OnboardingVideoPlayer", "Error type: ${error.errorCode}, Video URL: $videoUrl")
+                        android.util.Log.e("OnboardingVideoPlayer", "Error cause: ${error.cause?.message}")
+                    }
+                    
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        val stateName = when(playbackState) {
+                            Player.STATE_IDLE -> "IDLE"
+                            Player.STATE_BUFFERING -> "BUFFERING"
+                            Player.STATE_READY -> "READY"
+                            Player.STATE_ENDED -> "ENDED"
+                            else -> "UNKNOWN"
+                        }
+                        android.util.Log.d("OnboardingVideoPlayer", "Playback state: $stateName ($playbackState)")
+                    }
+                    
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        android.util.Log.d("OnboardingVideoPlayer", "Is playing: $isPlaying")
+                    }
+                })
+                
+                prepare()
+                playWhenReady = true
+                repeatMode = Player.REPEAT_MODE_ONE // Loop the video
+            }
+        player = newPlayer
+        android.util.Log.d("OnboardingVideoPlayer", "Player created successfully for: $videoUrl")
+    }
+
+    // Cleanup player when composable is disposed
+    DisposableEffect(Unit) {
+        onDispose {
+            android.util.Log.d("OnboardingVideoPlayer", "Disposing player for: $videoUrl")
+            player?.release()
+            player = null
+        }
+    }
+
+    Box(modifier = modifier.background(Color.Black)) {
+        player?.let { exoPlayer ->
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        this.player = exoPlayer
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        // Hide buffering indicator - just show the video
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        android.util.Log.d("OnboardingVideoPlayer", "PlayerView created and player attached")
+                    }
+                },
+                update = { view ->
+                    // Update player reference if it changed
+                    if (view.player != exoPlayer) {
+                        view.player = exoPlayer
+                        android.util.Log.d("OnboardingVideoPlayer", "PlayerView updated with new player")
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } ?: run {
+            // Show loading text if player is not ready
+            Text(
+                text = "Loading video...",
+                color = Color.White,
+                fontFamily = FontFamily(Font(R.font.roboto_slab, FontWeight.Normal)),
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+    }
+}
