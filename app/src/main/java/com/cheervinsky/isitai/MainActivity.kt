@@ -1,6 +1,7 @@
 package com.cheervinsky.isitai
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -365,21 +367,47 @@ fun MainScreen() {
                 }
             }
 
-            // Pink percentage text - exactly right below the planet
+            // Pink percentage text with share button - exactly right below the planet
             val pinkPercentage = PlanetState.getPinkPercentage(divisions)
             val textFont = getTextFont()
-            Text(
-                text = stringResource(R.string.planet_conquered, pinkPercentage),
-                color = Color.White,
-                fontSize = 16.sp,
-                fontFamily = textFont,
-                textAlign = TextAlign.Center,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .offset(y = (-16).dp)
-                    .padding(bottom = 8.dp)
-            )
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Share button on the left
+                IconButton(
+                    onClick = {
+                        val shareText = "🤖 I'm fighting an Evil AI Unicorn! 🦄 Try yourself and don't let AI conquer the world! 🤖🦄\n\n${context.getString(R.string.app_name)}: https://play.google.com/store/apps/developer?id=cheervinsky&hl=en"
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share via"))
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Share",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                
+                // Percentage text
+                Text(
+                    text = stringResource(R.string.planet_conquered, pinkPercentage),
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontFamily = textFont,
+                    textAlign = TextAlign.Center
+                )
+            }
 
             // Save the planet button - positioned above the banner
             SavePlanetButton(
@@ -528,7 +556,7 @@ fun PlanetPhrasePopup(
                     }
                 }),
         ) {
-            Text(
+    Text(
                 text = text,
                 fontFamily = robotoSlabFont,
                 fontSize = 14.sp,
