@@ -23,6 +23,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,6 +56,7 @@ import com.cheervinsky.isitai.R
 import com.cheervinsky.isitai.ui.theme.IsitaiTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.google.android.gms.ads.MobileAds
 import androidx.compose.runtime.LaunchedEffect
@@ -165,7 +176,7 @@ fun getTitleFont(): FontFamily {
 @Composable
 fun AppContent() {
     val context = LocalContext.current
-    var showOnboarding by remember { mutableStateOf(!OnboardingManager.hasSeenOnboarding(context)) }
+    var showOnboarding by remember { mutableStateOf(!OnboardingManager.isOnboardingShown(context)) }
     
     if (showOnboarding) {
         OnboardingScreen(
@@ -260,7 +271,9 @@ fun MainScreen() {
                 } else {
                     PlanetState.PINK_COLOR
                 }
-                val (updated, _) = PlanetState.colorOneDivision(divisions, color)
+                // Color 3 squares for correct answers, 1 square for wrong answers
+                val squaresToColor = if (isCorrect) 3 else 1
+                val (updated, _) = PlanetState.colorMultipleDivisions(divisions, color, count = squaresToColor)
                 // CRITICAL: Save FIRST before updating state to ensure latest state is always saved
                 // This prevents race conditions where periodic save might overwrite with older state
                 if (updated.size == 1000) {
@@ -291,6 +304,22 @@ fun MainScreen() {
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
+            // Top AdMob banner - centered, positioned below status bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 8.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                AdMobBanner(
+                    adUnitId = "ca-app-pub-9720598880619526/9033370494", // Top banner unit ID
+                    modifier = Modifier
+                        .width(320.dp)
+                        .height(50.dp)
+                )
+            }
+            
             // Top header section - fixed height, no spacing
             TopHeader(onSettingsClick = { showSettings = true })
 
@@ -414,24 +443,75 @@ fun PlanetPhrasePopup(
         Font(R.font.roboto_slab, FontWeight.Normal)
     )
     
+    // Animation states for beautiful entrance
+    var isVisible by remember { mutableStateOf(false) }
+    
+    // Trigger animation when popup appears
+    LaunchedEffect(Unit) {
+        isVisible = true
+    }
+    
     // Auto-dismiss after 4 seconds
     LaunchedEffect(text) {
         kotlinx.coroutines.delay(4000)
+        isVisible = false
+        kotlinx.coroutines.delay(300) // Wait for fade out animation
         onDismiss()
     }
     
-    // Overlay that covers the screen but allows clicking to dismiss
+    val coroutineScope = rememberCoroutineScope()
+    
+    // Popup scale animation (starts small, bounces to full size)
+    val popupScale by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0.7f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "popup_scale"
+    )
+    
+    // Popup alpha animation
+    val popupAlpha by animateFloatAsState(
+        targetValue = if (isVisible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = 250,
+            easing = FastOutSlowInEasing
+        ),
+        label = "popup_alpha"
+    )
+    
+    // Subtle rotation animation for playful effect
+    val popupRotation by animateFloatAsState(
+        targetValue = if (isVisible) 0f else -5f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "popup_rotation"
+    )
+    
+    // Center the popup on the screen with beautiful animations (no overlay)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clickable(onClick = onDismiss),
+            .clickable(onClick = {
+                isVisible = false
+                coroutineScope.launch {
+                    delay(300)
+                    onDismiss()
+                }
+            }),
         contentAlignment = Alignment.Center
     ) {
-        // Center the popup on the screen
+        // Popup with beautiful animations - 100% opacity
         Box(
             modifier = Modifier
+                .scale(popupScale)
+                .alpha(popupAlpha)
+                .rotate(popupRotation)
                 .background(
-                    color = Color(0xFF1A1A1A).copy(alpha = 0.95f),
+                    color = Color(0xFF1A1A1A), // 100% opacity - no transparency
                     shape = RoundedCornerShape(16.dp)
                 )
                 .border(
@@ -440,7 +520,13 @@ fun PlanetPhrasePopup(
                     shape = RoundedCornerShape(16.dp)
                 )
                 .padding(16.dp)
-                .clickable(onClick = onDismiss),
+                .clickable(onClick = {
+                    isVisible = false
+                    coroutineScope.launch {
+                        delay(300)
+                        onDismiss()
+                    }
+                }),
         ) {
             Text(
                 text = text,
@@ -463,14 +549,43 @@ fun SavePlanetButton(
     onStartGame: () -> Unit = {}
 ) {
     val titleFont = getTitleFont()
+    val coroutineScope = rememberCoroutineScope()
+    var isPressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "button_scale"
+    )
+    val backgroundColor by animateFloatAsState(
+        targetValue = if (isPressed) 0.85f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "button_alpha"
+    )
 
     Box(
         modifier = modifier
+            .scale(scale)
             .background(
-                color = Color(0xFF1A0F3D), // Dark purple button color
+                color = Color(0xFF1A0F3D).copy(alpha = backgroundColor), // Dark purple button color with animation
                 shape = RoundedCornerShape(50.dp) // More rounded, oval-like shape
             )
-            .clickable(onClick = onStartGame)
+            .clickable(
+                onClick = {
+                    isPressed = true
+                    onStartGame()
+                    // Reset after animation
+                    coroutineScope.launch {
+                        delay(200)
+                        isPressed = false
+                    }
+                }
+            )
             .padding(vertical = 16.dp, horizontal = 24.dp),
         contentAlignment = Alignment.Center
     ) {
