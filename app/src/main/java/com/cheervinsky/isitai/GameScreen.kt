@@ -22,11 +22,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -496,19 +501,43 @@ fun GameScreen(
                 score = finalScore,
                 total = progressBoxCount,
                 onDismiss = {
-                    showFinalResultDialog = false
-                    // Reset and move to next game type in sequence
-                    questionIndex = 0
+                    // Increment continue count and check if we should show interstitial ad
+                    val shouldShowAd = InterstitialAdManager.incrementContinueCount(context)
                     
-                    // Cycle to next game type
-                    if (availableGameTypes.isNotEmpty()) {
-                        currentGameTypeIndex = (currentGameTypeIndex + 1) % availableGameTypes.size
-                        currentGameType = availableGameTypes[currentGameTypeIndex]
-                        android.util.Log.d("GameScreen", "Moving to next game type: ${currentGameType} (index: $currentGameTypeIndex)")
+                    if (shouldShowAd) {
+                        // Show interstitial ad, then proceed with game reset
+                        InterstitialAdManager.showInterstitialAd(context) {
+                            // This callback is called when ad is dismissed
+                            showFinalResultDialog = false
+                            // Reset and move to next game type in sequence
+                            questionIndex = 0
+                            
+                            // Cycle to next game type
+                            if (availableGameTypes.isNotEmpty()) {
+                                currentGameTypeIndex = (currentGameTypeIndex + 1) % availableGameTypes.size
+                                currentGameType = availableGameTypes[currentGameTypeIndex]
+                                android.util.Log.d("GameScreen", "Moving to next game type: ${currentGameType} (index: $currentGameTypeIndex)")
+                            }
+                            
+                            // progressResults will be reset by LaunchedEffect(currentGameType)
+                            gameResetKey++ // Force image regeneration
+                        }
+                    } else {
+                        // No ad to show, proceed directly
+                        showFinalResultDialog = false
+                        // Reset and move to next game type in sequence
+                        questionIndex = 0
+                        
+                        // Cycle to next game type
+                        if (availableGameTypes.isNotEmpty()) {
+                            currentGameTypeIndex = (currentGameTypeIndex + 1) % availableGameTypes.size
+                            currentGameType = availableGameTypes[currentGameTypeIndex]
+                            android.util.Log.d("GameScreen", "Moving to next game type: ${currentGameType} (index: $currentGameTypeIndex)")
+                        }
+                        
+                        // progressResults will be reset by LaunchedEffect(currentGameType)
+                        gameResetKey++ // Force image regeneration
                     }
-                    
-                    // progressResults will be reset by LaunchedEffect(currentGameType)
-                    gameResetKey++ // Force image regeneration
                 }
             )
         }
@@ -523,14 +552,35 @@ fun GameImage(
     modifier: Modifier = Modifier,
     roundedCorners: Boolean = true
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    var isPressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 1.1f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "image_scale"
+    )
     val context = LocalContext.current
     val imageLoader = (context as? MainActivity)?.imageLoader
     
     Box(
         modifier = modifier
+            .scale(scale)
             .then(if (roundedCorners) Modifier.clip(RoundedCornerShape(16.dp)) else Modifier)
             .background(Color.Black) // Black background for free space
-            .clickable(onClick = onClick)
+            .clickable(
+                onClick = {
+                    isPressed = true
+                    onClick()
+                    // Reset after animation
+                    coroutineScope.launch {
+                        delay(200)
+                        isPressed = false
+                    }
+                }
+            )
     ) {
         AsyncImage(
             model = imageUrl,
@@ -1135,28 +1185,29 @@ fun SwipeGame(
 
     val imageUrl = currentImageUrl ?: return
 
-    Text(
-        text = stringResource(R.string.swipe_right_if_ai),
-        color = Color.White,
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 16.dp)
-    )
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 32.dp)
     ) {
-        Box(
+        Text(
+            text = stringResource(R.string.swipe_right_if_ai),
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = robotoSlabFont,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(400.dp)
+                .padding(top = 16.dp, bottom = 16.dp),
+            maxLines = 2,
+            lineHeight = 24.sp
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
                 .offset { IntOffset(dragOffset.roundToInt(), 0) }
                 .pointerInput(resetKey, currentImageIndex) {
                     detectDragGestures(
@@ -1181,7 +1232,8 @@ fun SwipeGame(
                     ) { _, dragAmount ->
                         dragOffset += dragAmount.x
                     }
-                }
+                },
+            contentAlignment = Alignment.Center
         ) {
             GameImage(
                 imageUrl = imageUrl,

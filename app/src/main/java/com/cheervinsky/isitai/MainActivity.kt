@@ -2,7 +2,9 @@ package com.cheervinsky.isitai
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -62,6 +64,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.google.android.gms.ads.MobileAds
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import coil.ImageLoader
@@ -356,6 +359,98 @@ fun MainScreen() {
                         )
                     }
                 )
+                
+                // Sound button and player
+                var isSoundEnabled by remember { mutableStateOf(false) }
+                var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+                
+                // List of MP3 resource IDs (from raw folder, hyphens converted to underscores)
+                val soundResources = remember {
+                    listOf(
+                        R.raw.no_copyright_music_201745,
+                        R.raw.no_copyright_music_417477,
+                        R.raw.no_copyright_music_401732,
+                        R.raw.no_copyright_music_400925,
+                        R.raw.no_copyright_music_pop_423560,
+                        R.raw.no_copyright_music_349745,
+                        R.raw.no_copyright_music_fashion_life_240993,
+                        R.raw.main_events_no_copyright_music_449047,
+                        R.raw.pop_no_copyright_music_459778,
+                        R.raw.no_copyright_motivation_462233
+                    )
+                }
+                
+                // Cleanup MediaPlayer when composable is disposed
+                DisposableEffect(Unit) {
+                    onDispose {
+                        mediaPlayer?.stop()
+                        mediaPlayer?.release()
+                        mediaPlayer = null
+                    }
+                }
+                
+                // Play random sounds in a loop when enabled
+                LaunchedEffect(isSoundEnabled) {
+                    if (!isSoundEnabled) {
+                        mediaPlayer?.stop()
+                        mediaPlayer?.release()
+                        mediaPlayer = null
+                        return@LaunchedEffect
+                    }
+                    
+                    // Loop to play random sounds continuously
+                    while (isSoundEnabled) {
+                        try {
+                            // Get random sound resource ID
+                            val randomSoundId = soundResources.random()
+                            
+                            // Release previous player
+                            mediaPlayer?.release()
+                            
+                            // Create and play new MediaPlayer
+                            val player = MediaPlayer.create(context, randomSoundId)
+                            if (player != null) {
+                                mediaPlayer = player
+                                player.start()
+                                
+                                // Wait for sound to finish
+                                while (player.isPlaying && isSoundEnabled) {
+                                    delay(100)
+                                }
+                                
+                                // Small delay before next sound
+                                if (isSoundEnabled) {
+                                    delay(500)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("SoundButton", "Error playing sound: ${e.message}", e)
+                            delay(1000) // Wait before retrying
+                        }
+                    }
+                }
+                
+                // Sound button positioned on the right side
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconButton(
+                        onClick = {
+                            isSoundEnabled = !isSoundEnabled
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        // Use text or emoji as icon since VolumeUp/VolumeMute may not be available
+                        Text(
+                            text = if (isSoundEnabled) "🔊" else "🔇",
+                            fontSize = 24.sp,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
                 
                 // Show phrase popup
                 if (showPhrasePopup && phrasePopupPosition != null) {

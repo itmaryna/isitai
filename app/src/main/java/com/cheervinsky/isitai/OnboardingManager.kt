@@ -10,10 +10,15 @@ object OnboardingManager {
     /**
      * Check if onboarding has been shown before
      */
-    fun hasSeenOnboarding(context: Context): Boolean {
+    fun isOnboardingShown(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_ONBOARDING_SHOWN, false)
     }
+    
+    /**
+     * Alias for isOnboardingShown for backward compatibility
+     */
+    fun hasSeenOnboarding(context: Context): Boolean = isOnboardingShown(context)
     
     /**
      * Mark onboarding as shown

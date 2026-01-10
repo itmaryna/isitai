@@ -13,7 +13,7 @@ import com.google.android.gms.ads.AdView
 
 @Composable
 fun AdMobBanner(
-    adUnitId: String = "ca-app-pub-3940256099942544/6300978111", // Test AdMob ID
+    adUnitId: String = "ca-app-pub-9720598880619526/9468484760", // Production AdMob Banner Unit ID
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
