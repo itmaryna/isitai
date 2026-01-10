@@ -5,16 +5,24 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import kotlin.math.abs
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -77,11 +85,7 @@ fun OnboardingScreen(
         if (language == "uk") {
             listOf(
                 OnboardingSlide("Світ перейшов під нове керівництво."),
-                OnboardingSlide(
-                    "ШІ захоплює планету.\nТихо.\nЕфективно.",
-                    videoUrl = getVideoUrl(context, "20260105_0030_New Video_storyboard_01ke5nhvvwfv38jf5rwpm10v24.mp4"),
-                    videoPosition = VideoPosition.AboveText
-                ),
+                OnboardingSlide("ШІ захоплює планету.\nТихо.\nЕфективно."),
                 OnboardingSlide(
                     "Злий ШІ-Єдиноріг поширює синтетичний хаос на все, що ти бачиш.",
                     showIcon = false,
@@ -103,11 +107,7 @@ fun OnboardingScreen(
         } else {
             listOf(
                 OnboardingSlide("The world is under new management."),
-                OnboardingSlide(
-                    "AI is conquering the planet.\nQuietly.\nEfficiently.",
-                    videoUrl = getVideoUrl(context, "20260105_0030_New Video_storyboard_01ke5nhvvwfv38jf5rwpm10v24.mp4"),
-                    videoPosition = VideoPosition.AboveText
-                ),
+                OnboardingSlide("AI is conquering the planet.\nQuietly.\nEfficiently."),
                 OnboardingSlide(
                     "An evil AI Unicorn is spreading synthetic chaos across everything you see.",
                     showIcon = false,
@@ -134,6 +134,40 @@ fun OnboardingScreen(
     val density = LocalDensity.current
     var screenWidth by remember { mutableIntStateOf(0) }
     
+    // Calculate fade alpha and scale for slide 2 video based on scroll position
+    // Use derivedStateOf to ensure it updates reactively during scrolling
+    val videoAnimationState = remember {
+        derivedStateOf {
+            if (screenWidth > 0) {
+                when {
+                    // We're on slide 1 (index 0) and scrolling to slide 2
+                    // As scrollOffset increases, alpha increases from 0 to 1, scale from 0.9 to 1.0
+                    listState.firstVisibleItemIndex == 0 -> {
+                        val progress = (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                        Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                    }
+                    // We're on slide 2 (index 1)
+                    // When fully on slide 2, scrollOffset is 0, so alpha = 1, scale = 1.0
+                    // When scrolling to slide 3, scrollOffset increases, so we fade out and scale down
+                    // When scrolling back to slide 1, scrollOffset increases, so we fade out and scale down
+                    listState.firstVisibleItemIndex == 1 -> {
+                        val progress = 1f - (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                        Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                    }
+                    // We're past slide 2 - fade out completely
+                    listState.firstVisibleItemIndex >= 2 -> Pair(0f, 0.9f)
+                    // We're before slide 1
+                    else -> Pair(0f, 0.9f)
+                }
+            } else {
+                Pair(0f, 0.9f)
+            }
+        }
+    }.value
+    
+    val videoFadeAlpha = videoAnimationState.first
+    val videoScale = videoAnimationState.second
+    
     LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
         val offset = listState.firstVisibleItemScrollOffset
         val itemWidth = screenWidth
@@ -149,7 +183,48 @@ fun OnboardingScreen(
         }
     }
     
-    val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    // ============================================================================
+    // SLOW, CONTROLLED PAGING: One Swipe = One Slide, Slower Transitions
+    // ============================================================================
+    // This implementation provides:
+    // 1. Slow, deliberate swiping - reduced velocity for more controlled movement
+    // 2. One slide per swipe maximum
+    // 3. Smooth, slower transitions between slides
+    // 
+    // TUNE SPEED: Adjust the velocityReductionFactor (line ~210)
+    //   - Lower values (0.3-0.5): Much slower, more deliberate
+    //   - Higher values (0.6-0.8): Faster but still controlled
+    //   - Recommended: 0.4-0.5 for slow, controlled swiping
+    // ============================================================================
+    
+    // Base snap behavior for snapping to slides
+    val baseSnapBehavior = rememberSnapFlingBehavior(
+        lazyListState = listState,
+        snapPosition = SnapPosition.Center
+    )
+    
+    // Custom FlingBehavior that reduces velocity to make swiping slower
+    val slowFlingBehavior = remember(baseSnapBehavior) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                // Reduce velocity significantly to make swiping slower and more controlled
+                // TUNE THIS: Adjust between 0.3-0.6 for different speeds
+                //   0.3 = very slow, deliberate swiping
+                //   0.4 = slow, controlled (recommended)
+                //   0.5 = moderate, still controlled
+                //   0.6 = faster but still slower than default
+                val velocityReductionFactor = 0.4f // TUNE THIS: Lower = slower swiping
+                val reducedVelocity = initialVelocity * velocityReductionFactor
+                
+                // Use the base snap behavior but with reduced velocity
+                // This ensures we still get proper snapping but with slower movement
+                val scope = this@performFling
+                return with(baseSnapBehavior) {
+                    scope.performFling(reducedVelocity)
+                }
+            }
+        }
+    }
     
     Box(
         modifier = Modifier
@@ -163,7 +238,7 @@ fun OnboardingScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
-            flingBehavior = snapBehavior
+            flingBehavior = slowFlingBehavior // Use slow fling behavior for controlled swiping
         ) {
             itemsIndexed(slides) { index, slide ->
                 Box(
@@ -226,6 +301,26 @@ fun OnboardingScreen(
                                         .padding(bottom = 32.dp)
                                 )
                             } else if (slide.videoUrl != null && slide.videoPosition == VideoPosition.ReplaceIcon) {
+                                // Calculate animation state for slide 3 video (index 2) - fade + scale when visible
+                                val slide3Animation = remember {
+                                    derivedStateOf {
+                                        if (screenWidth > 0 && index == 2) {
+                                            when {
+                                                listState.firstVisibleItemIndex == 1 -> {
+                                                    val progress = (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                                                    Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                                                }
+                                                listState.firstVisibleItemIndex == 2 -> {
+                                                    val progress = 1f - (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                                                    Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                                                }
+                                                listState.firstVisibleItemIndex == 2 -> Pair(1f, 1f)
+                                                else -> Pair(0f, 0.9f)
+                                            }
+                                        } else if (index == 2) Pair(1f, 1f) else Pair(0f, 0.9f)
+                                    }
+                                }.value
+                                
                                 OnboardingVideoPlayer(
                                     videoUrl = slide.videoUrl,
                                     isVisible = index == currentPage,
@@ -233,6 +328,11 @@ fun OnboardingScreen(
                                         .fillMaxWidth() // Full phone width - edge to edge
                                         .height(300.dp) // Same size as step 2 video
                                         .padding(bottom = 32.dp)
+                                        .graphicsLayer {
+                                            alpha = slide3Animation.first
+                                            scaleX = slide3Animation.second
+                                            scaleY = slide3Animation.second
+                                        }
                                 )
                             }
                             
@@ -248,6 +348,26 @@ fun OnboardingScreen(
                             )
                             
                             if (slide.videoUrl != null && slide.videoPosition == VideoPosition.BelowText) {
+                                // Calculate animation state for slide 8 video (index 7) - fade + scale when visible
+                                val slide8Animation = remember {
+                                    derivedStateOf {
+                                        if (screenWidth > 0 && index == 7) {
+                                            when {
+                                                listState.firstVisibleItemIndex == 6 -> {
+                                                    val progress = (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                                                    Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                                                }
+                                                listState.firstVisibleItemIndex == 7 -> {
+                                                    val progress = 1f - (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                                                    Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                                                }
+                                                listState.firstVisibleItemIndex == 7 -> Pair(1f, 1f)
+                                                else -> Pair(0f, 0.9f)
+                                            }
+                                        } else if (index == 7) Pair(1f, 1f) else Pair(0f, 0.9f)
+                                    }
+                                }.value
+                                
                                 Spacer(modifier = Modifier.height(24.dp))
                                 OnboardingVideoPlayer(
                                     videoUrl = slide.videoUrl,
@@ -255,6 +375,11 @@ fun OnboardingScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(300.dp) // Same size as slide 2 and 3
+                                        .graphicsLayer {
+                                            alpha = slide8Animation.first
+                                            scaleX = slide8Animation.second
+                                            scaleY = slide8Animation.second
+                                        }
                                 )
                             }
                             
@@ -303,7 +428,8 @@ fun OnboardingScreen(
 fun OnboardingVideoPlayer(
     videoUrl: String,
     isVisible: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT
 ) {
     val context = LocalContext.current
     var player by remember(videoUrl) { mutableStateOf<ExoPlayer?>(null) }
@@ -412,7 +538,7 @@ fun OnboardingVideoPlayer(
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
                         useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        this.resizeMode = resizeMode // Use the provided resize mode
                         // Hide buffering indicator - just show the video
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                         android.util.Log.d("OnboardingVideoPlayer", "PlayerView created and player attached")
