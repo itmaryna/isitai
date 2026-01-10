@@ -382,18 +382,19 @@ fun MainScreen() {
                 // Share button on the left
                 IconButton(
                     onClick = {
-                        val shareText = "🤖 I'm fighting an Evil AI Unicorn! 🦄 Try yourself and don't let AI conquer the world! 🤖🦄\n\n${context.getString(R.string.app_name)}: https://play.google.com/store/apps/developer?id=cheervinsky&hl=en"
+                        // Get localized share message based on current language
+                        val shareText = context.getString(R.string.share_message, context.getString(R.string.app_name))
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, "Share via"))
+                        context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share_via)))
                     },
                     modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
-                        contentDescription = "Share",
+                        contentDescription = stringResource(R.string.share),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )

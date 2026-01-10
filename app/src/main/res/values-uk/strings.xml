@@ -2,7 +2,7 @@
     <string name="app_name">isitai</string>
     
     <!-- Main Screen -->
-    <string name="planet_conquered">%1$d%% планети вже завойовано ШІ Єдиноріг</string>
+    <string name="planet_conquered">%1$d%% планети вже завойовано AI Єдинорігом</string>
     <string name="save_the_planet">Врятувати\nпланету</string>
     
     <!-- Game Screen -->
@@ -23,5 +23,10 @@
     <string name="round_complete">Раунд завершено</string>
     <string name="you_scored">Ви набрали %1$d балів з %2$d</string>
     <string name="continue_text">Продовжити</string>
+    
+    <!-- Share -->
+    <string name="share_via">Поділитися через</string>
+    <string name="share">Поділитися</string>
+    <string name="share_message">🤖 Я борюся зі Злим AI Єдинорогом! 🦄 Спробуй сам і не дозволь AI завоювати світ! 🤖🦄\n\n%1$s: https://play.google.com/store/apps/developer?id=cheervinsky&amp;hl=en</string>
 </resources>
 
