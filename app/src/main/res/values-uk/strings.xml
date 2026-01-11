@@ -25,6 +25,7 @@
     <string name="round_complete">Раунд завершено</string>
     <string name="you_scored">Ви набрали %1$d балів з %2$d</string>
     <string name="continue_text">Продовжити</string>
+    <string name="start">Почати</string>
     
     <!-- Share -->
     <string name="share_via">Поділитися через</string>

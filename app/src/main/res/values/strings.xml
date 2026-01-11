@@ -25,6 +25,7 @@
     <string name="round_complete">Round complete</string>
     <string name="you_scored">You scored %1$d points over %2$d</string>
     <string name="continue_text">Continue</string>
+    <string name="start">Start</string>
     
     <!-- Share -->
     <string name="share_via">Share via</string>

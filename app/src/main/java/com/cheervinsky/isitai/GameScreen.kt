@@ -175,6 +175,8 @@ fun GameScreen(
     var questionIndex by remember { mutableStateOf(0) } // Track current question
     var progressResults by remember { mutableStateOf<List<Boolean?>>(listOf(null, null, null, null, null)) } // Track results
     var gameResetKey by remember { mutableStateOf(0) } // Key to force image regeneration only on game reset
+    var showRoundStartDialog by remember { mutableStateOf(false) } // Show round start popup
+    var hasShownInitialDialog by remember { mutableStateOf(false) } // Track if we've shown dialog for initial game type
     
     // Calculate number of progress boxes based on game type
     val progressBoxCount = remember(currentGameType) {
@@ -200,7 +202,7 @@ fun GameScreen(
         }
         progressResults = List(count) { null }
     }
-
+    
     // Update available game types whenever videoPairs changes
     LaunchedEffect(videoPairs) {
         // Build list of available game types (exclude VIDEO_SWIPE_GAME if no videos)
@@ -270,6 +272,25 @@ fun GameScreen(
         GameType.VIDEO_SWIPE_GAME -> videoPairs.isNotEmpty()
         GameType.AUDIO_WHICH_ONE_IS_AI, GameType.AUDIO_SWIPE_GAME -> audioPairs.isNotEmpty()
         else -> imagePairs.isNotEmpty()
+    }
+    
+    // Show round start dialog when game type changes or round resets
+    var lastDialogGameType by remember { mutableStateOf<GameType?>(null) }
+    var lastDialogResetKey by remember { mutableStateOf(-1) }
+    
+    LaunchedEffect(currentGameType, gameResetKey, hasContent, isLoading) {
+        // Only show dialog when content is loaded and not loading
+        if (!isLoading && hasContent) {
+            // Show dialog when game type changes or when round resets (gameResetKey changes)
+            val gameTypeChanged = lastDialogGameType != currentGameType
+            val resetKeyChanged = lastDialogResetKey != gameResetKey
+            
+            if (gameTypeChanged || resetKeyChanged) {
+                showRoundStartDialog = true
+                lastDialogGameType = currentGameType
+                lastDialogResetKey = gameResetKey
+            }
+        }
     }
     
     if (isLoading || !hasContent) {
@@ -704,6 +725,16 @@ fun GameScreen(
             QuickToast(message = quickToastMessage, isCorrect = isQuickToastCorrect)
         }
 
+        // Round start dialog
+        if (showRoundStartDialog) {
+            RoundStartDialog(
+                gameType = currentGameType,
+                onStart = {
+                    showRoundStartDialog = false
+                }
+            )
+        }
+
         // Final result dialog
         if (showFinalResultDialog) {
             FinalResultDialog(
@@ -1001,6 +1032,125 @@ fun QuickToast(message: String, isCorrect: Boolean) {
                 )
                 .padding(horizontal = 24.dp, vertical = 16.dp)
         )
+    }
+}
+
+@Composable
+fun RoundStartDialog(
+    gameType: GameType,
+    onStart: () -> Unit
+) {
+    val context = LocalContext.current
+    val robotoSlabFont = FontFamily(
+        Font(R.font.roboto_slab, FontWeight.Normal)
+    )
+    
+    // Get game title text
+    val titleText = when (gameType) {
+        GameType.WHICH_ONE_IS_AI -> stringResource(R.string.which_one_is_ai)
+        GameType.FIND_ONE_AI -> stringResource(R.string.find_1_ai)
+        GameType.FIND_ONE_REAL -> stringResource(R.string.find_1_real)
+        GameType.FIND_ONE_AI_4 -> stringResource(R.string.find_1_ai)
+        GameType.FIND_ONE_REAL_4 -> stringResource(R.string.find_1_real)
+        GameType.SWIPE_GAME -> stringResource(R.string.swipe_right_if_ai)
+        GameType.VIDEO_SWIPE_GAME -> stringResource(R.string.swipe_right_if_ai)
+        GameType.AUDIO_WHICH_ONE_IS_AI -> stringResource(R.string.listen_and_select_ai)
+        GameType.AUDIO_SWIPE_GAME -> stringResource(R.string.listen_and_swipe)
+    }
+    
+    val coroutineScope = rememberCoroutineScope()
+    var isPressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "button_scale"
+    )
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.7f))
+            .clickable { /* Prevent clicks outside */ },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.85f)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(24.dp),
+                    spotColor = Color(0xFF000000).copy(alpha = 0.5f),
+                    ambientColor = Color(0xFF000000).copy(alpha = 0.3f)
+                )
+                .background(
+                    color = Color(0xFF1A0F3D), // Dark purple background
+                    shape = RoundedCornerShape(24.dp)
+                )
+                .border(
+                    width = 3.dp,
+                    color = Color.White, // White border
+                    shape = RoundedCornerShape(24.dp)
+                )
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            // Title text at the top
+            Text(
+                text = titleText,
+                fontFamily = robotoSlabFont,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                lineHeight = 28.sp
+            )
+            
+            // Unicorn icon in the middle
+            Image(
+                painter = painterResource(id = R.drawable.unicorn_icon),
+                contentDescription = "Unicorn",
+                modifier = Modifier
+                    .size(120.dp)
+                    .padding(vertical = 16.dp)
+            )
+            
+            // Start button at the bottom
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scale(scale)
+                    .background(
+                        color = Color(0xFF463775), // Lighter purple for button
+                        shape = RoundedCornerShape(50.dp)
+                    )
+                    .clickable(
+                        onClick = {
+                            isPressed = true
+                            playSoundEffect(context, R.raw.keyboard_click_327728)
+                            coroutineScope.launch {
+                                delay(200)
+                                isPressed = false
+                                onStart()
+                            }
+                        }
+                    )
+                    .padding(vertical = 16.dp, horizontal = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.start),
+                    fontFamily = robotoSlabFont,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     }
 }
 
