@@ -38,6 +38,8 @@
     <string name="confirm">Confirm</string>
     <string name="sound_1">Sound 1</string>
     <string name="sound_2">Sound 2</string>
+    <string name="next">Next</string>
+    <string name="check_this_sound">Check this sound</string>
     
     <!-- Random Phrases (keeping English for now, can be translated later) -->
     <string name="phrase_1">Check your croissant. If it\'s too perfect, it\'s probably synthetic.</string>

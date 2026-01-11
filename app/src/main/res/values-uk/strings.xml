@@ -38,5 +38,7 @@
     <string name="confirm">Підтвердити</string>
     <string name="sound_1">Звук 1</string>
     <string name="sound_2">Звук 2</string>
+    <string name="next">Далі</string>
+    <string name="check_this_sound">Перевір цей звук</string>
 </resources>
 

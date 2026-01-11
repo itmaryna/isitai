@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1563,10 +1564,14 @@ fun AudioWhichOneIsAiGame(
     var isRightPlaying by remember { mutableStateOf(false) }
     var selectedLeft by remember { mutableStateOf(false) }
     var selectedRight by remember { mutableStateOf(false) }
+    var isLoadingNewAudio by remember { mutableStateOf(false) }
 
     // Regenerate audio pairs when questionIndex changes
     LaunchedEffect(audioPairs, questionIndex) {
         if (audioPairs.isNotEmpty()) {
+            // Show loading state
+            isLoadingNewAudio = true
+            
             // Stop any playing audio when moving to next question
             leftPlayer?.pause()
             rightPlayer?.pause()
@@ -1579,7 +1584,14 @@ fun AudioWhichOneIsAiGame(
             selectedLeft = false
             selectedRight = false
             
+            // Simulate loading time for smooth transition
+            delay(500)
+            
             currentPair = audioPairs.random()
+            
+            // Hide loading after a short delay
+            delay(300)
+            isLoadingNewAudio = false
         }
     }
 
@@ -1688,6 +1700,7 @@ fun AudioWhichOneIsAiGame(
                 AudioButtonPlayOnly(
                     audioUrl = leftAudioUrl,
                     isPlaying = isLeftPlaying,
+                    isLoading = isLoadingNewAudio,
                     onPlayPauseClick = {
                         // Stop right player if playing
                         if (isRightPlaying) {
@@ -1786,6 +1799,7 @@ fun AudioWhichOneIsAiGame(
                 AudioButtonPlayOnly(
                     audioUrl = rightAudioUrl,
                     isPlaying = isRightPlaying,
+                    isLoading = isLoadingNewAudio,
                     onPlayPauseClick = {
                         // Stop left player if playing
                         if (isLeftPlaying) {
@@ -1876,6 +1890,7 @@ fun AudioWhichOneIsAiGame(
                                 
                                 val clickedIsAi = if (selectedLeft) leftIsAi else rightIsAi
                                 onAnswer(clickedIsAi)
+                                
                                 coroutineScope.launch {
                                     delay(200)
                                     isConfirmPressed = false
@@ -1908,7 +1923,8 @@ fun AudioButtonPlayOnly(
     robotoSlabFont: FontFamily,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
-    soundLabel: String
+    soundLabel: String,
+    isLoading: Boolean = false
 ) {
     Box(
         modifier = modifier
@@ -1916,40 +1932,49 @@ fun AudioButtonPlayOnly(
                 color = Color.White,
                 shape = RoundedCornerShape(16.dp)
             )
-            .padding(16.dp),
+            .padding(vertical = 12.dp, horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Play/pause icon
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable(onClick = onPlayPauseClick),
-                contentAlignment = Alignment.Center
+        if (isLoading) {
+            // Show loading animation
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                color = Color(0xFF2DE7A7),
+                strokeWidth = 3.dp
+            )
+        } else {
+            Row(
+                modifier = Modifier,
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(
-                        id = if (isPlaying) R.drawable.pause_button else R.drawable.play_button
-                    ),
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    modifier = Modifier.size(24.dp)
+                // Play/pause icon
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable(onClick = onPlayPauseClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(
+                            id = if (isPlaying) R.drawable.pause_button else R.drawable.play_button
+                        ),
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                
+                // Sound label
+                Spacer(modifier = Modifier.width(10.dp))
+                
+                Text(
+                    text = soundLabel,
+                    color = Color.Black,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = robotoSlabFont
                 )
             }
-            
-            // Sound label
-            Spacer(modifier = Modifier.width(12.dp))
-            
-            Text(
-                text = soundLabel,
-                color = Color.Black,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = robotoSlabFont
-            )
         }
     }
 }
@@ -2052,6 +2077,7 @@ fun AudioSwipeGame(
     var dragOffset by remember { mutableStateOf(0f) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
+    var isLoadingNewAudio by remember { mutableStateOf(false) }
 
     // Reset audio index when game resets
     LaunchedEffect(resetKey) {
@@ -2085,6 +2111,17 @@ fun AudioSwipeGame(
 
     LaunchedEffect(shuffledPairs, currentAudioIndex) {
         if (shuffledPairs.isNotEmpty() && audioTypeSequence.isNotEmpty()) {
+            // Show loading state
+            isLoadingNewAudio = true
+            
+            // Stop and release previous player
+            player?.release()
+            player = null
+            isPlaying = false
+            
+            // Simulate loading time for smooth transition
+            delay(500)
+            
             val pair = shuffledPairs[currentAudioIndex % shuffledPairs.size]
             val showAi = audioTypeSequence[currentAudioIndex % roundSize]
             
@@ -2092,10 +2129,9 @@ fun AudioSwipeGame(
             currentAudioUrl = if (showAi) pair.aiImageUrl else pair.realImageUrl
             dragOffset = 0f
             
-            // Stop and release previous player
-            player?.release()
-            player = null
-            isPlaying = false
+            // Hide loading after a short delay
+            delay(300)
+            isLoadingNewAudio = false
         }
     }
 
@@ -2133,9 +2169,6 @@ fun AudioSwipeGame(
         }
         return
     }
-    
-    // Extract audio name from URL
-    val audioName = audioUrl.substringAfterLast("/").substringBeforeLast(".").replace("ai_", "").replace("real_", "").replace("_", " ").replaceFirstChar { it.uppercaseChar() }
 
     Column(
         modifier = Modifier
@@ -2178,9 +2211,8 @@ fun AudioSwipeGame(
                 },
             contentAlignment = Alignment.Center
         ) {
-            AudioButton(
+            AudioButtonPlayOnly(
                 audioUrl = audioUrl,
-                audioName = audioName,
                 isPlaying = isPlaying,
                 onPlayPauseClick = {
                     if (isPlaying) {
@@ -2223,9 +2255,11 @@ fun AudioSwipeGame(
                         }
                     }
                 },
-                onClick = { /* No click action for swipe game */ },
                 robotoSlabFont = robotoSlabFont,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                isSelected = false,
+                soundLabel = stringResource(R.string.check_this_sound),
+                isLoading = isLoadingNewAudio
             )
         }
     }
