@@ -368,7 +368,7 @@ fun MainScreen() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 8.dp),
+                    .padding(top = 2.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 AdMobBanner(
@@ -502,6 +502,8 @@ fun MainScreen() {
 
             // Pink percentage text with share button - exactly right below the planet
             val textFont = getTextFont()
+            val pinkPercentage = PlanetState.getPinkPercentage(divisions)
+            val greenPercentage = PlanetState.getGreenPercentage(divisions)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -516,8 +518,13 @@ fun MainScreen() {
                     onClick = {
                         // Play click sound
                         playSoundEffect(context, R.raw.keyboard_click_327728)
-                        // Get localized share message based on current language
-                        val shareText = context.getString(R.string.share_message, context.getString(R.string.app_name))
+                        // Get localized share message with percentages and app name
+                        val shareText = context.getString(
+                            R.string.share_message,
+                            pinkPercentage,
+                            greenPercentage,
+                            "Is it AI?"
+                        )
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText)
@@ -572,7 +579,7 @@ fun TopHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 0.dp)
     ) {
         // Centered logo - 30% bigger again
         Image(
