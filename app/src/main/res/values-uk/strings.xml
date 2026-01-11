@@ -28,5 +28,8 @@
     <string name="share_via">Поділитися через</string>
     <string name="share">Поділитися</string>
     <string name="share_message">🤖 Я борюся зі Злим AI Єдинорогом! 🦄 Спробуй сам і не дозволь AI завоювати світ! 🤖🦄\n\n%1$s: https://play.google.com/store/apps/developer?id=cheervinsky&amp;hl=en</string>
+    
+    <!-- Victory/Defeat Screen -->
+    <string name="keep_protecting_world">Продовжуй захищати світ</string>
 </resources>
 

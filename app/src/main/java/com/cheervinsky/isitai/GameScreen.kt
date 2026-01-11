@@ -288,12 +288,36 @@ fun GameScreen(
                 )
             }
             
-            // Header with X button (close button) - minimal padding, right under ad banner
+            // Header with title and X button (close button) - minimal padding, right under ad banner
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
+                // Title on the left/center
+                val titleText = when (currentGameType) {
+                    GameType.WHICH_ONE_IS_AI -> stringResource(R.string.which_one_is_ai)
+                    GameType.FIND_ONE_AI -> stringResource(R.string.find_1_ai)
+                    GameType.FIND_ONE_REAL -> stringResource(R.string.find_1_real)
+                    GameType.FIND_ONE_AI_4 -> stringResource(R.string.find_1_ai)
+                    GameType.FIND_ONE_REAL_4 -> stringResource(R.string.find_1_real)
+                    GameType.SWIPE_GAME -> stringResource(R.string.swipe_right_if_ai)
+                    GameType.VIDEO_SWIPE_GAME -> stringResource(R.string.swipe_right_if_ai)
+                }
+                
+                Text(
+                    text = titleText,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = robotoSlabFont,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(end = 48.dp) // Add padding to avoid overlap with X button
+                        .fillMaxWidth(0.7f) // Limit width to prevent overflow
+                )
+                
                 // X button on the right
                 Box(
                     modifier = Modifier
@@ -953,18 +977,6 @@ fun WhichOneIsAiGame(
     val pair = currentPair!!
     val isAiOnLeft = remember(pair, questionIndex) { kotlin.random.Random.nextBoolean() }
 
-    Text(
-        text = stringResource(R.string.which_one_is_ai),
-        color = Color.White,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 16.dp)
-    )
-
     Box(
         modifier = Modifier
             .fillMaxSize(),
@@ -1038,18 +1050,6 @@ fun FindOneAiGame(
 
     val shuffledImages = currentImages!!
     val actualAiIndex = shuffledImages.indexOfFirst { isAiImage(it) }
-
-    Text(
-        text = stringResource(R.string.find_1_ai),
-        color = Color.White,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 16.dp)
-    )
 
     Box(
         modifier = Modifier
@@ -1127,18 +1127,6 @@ fun FindOneRealGame(
 
     val shuffledImages = currentImages!!
     val actualRealIndex = shuffledImages.indexOfFirst { isRealImage(it) }
-
-    Text(
-        text = stringResource(R.string.find_1_real),
-        color = Color.White,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = robotoSlabFont,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 16.dp)
-    )
 
     Box(
         modifier = Modifier
@@ -1246,20 +1234,6 @@ fun SwipeGame(
             .fillMaxSize()
             .padding(horizontal = 32.dp)
     ) {
-        Text(
-            text = stringResource(R.string.swipe_right_if_ai),
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = robotoSlabFont,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp, bottom = 16.dp),
-            maxLines = 2,
-            lineHeight = 24.sp
-        )
-
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1448,18 +1422,6 @@ fun VideoSwipeGame(
             .fillMaxSize()
             .padding(horizontal = 32.dp)
     ) {
-        Text(
-            text = stringResource(R.string.swipe_right_if_ai),
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = robotoSlabFont,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp, bottom = 16.dp)
-        )
-        
         // Video container - takes remaining space above checkboxes
         Box(
             modifier = Modifier

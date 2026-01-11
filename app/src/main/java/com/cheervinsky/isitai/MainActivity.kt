@@ -67,6 +67,16 @@ import com.google.android.gms.ads.MobileAds
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.delay
+import android.view.ViewGroup
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
@@ -275,9 +285,42 @@ fun MainScreen() {
         return
     }
 
+    // Check for victory/defeat conditions
+    val pinkPercentage = PlanetState.getPinkPercentage(divisions)
+    val greenPercentage = PlanetState.getGreenPercentage(divisions)
+    var showVictoryDefeatScreen by remember { mutableStateOf(false) }
+    var isVictory by remember { mutableStateOf(false) } // true = user won, false = AI won
+    
+    // Check if planet reached 100% pink or 100% green
+    LaunchedEffect(pinkPercentage, greenPercentage) {
+        if (pinkPercentage >= 100 && !showVictoryDefeatScreen) {
+            // AI won - show defeat screen
+            showVictoryDefeatScreen = true
+            isVictory = false
+        } else if (greenPercentage >= 100 && !showVictoryDefeatScreen) {
+            // User won - show victory screen
+            showVictoryDefeatScreen = true
+            isVictory = true
+        }
+    }
+    
+    // Show victory/defeat screen if condition is met
+    if (showVictoryDefeatScreen) {
+        VictoryDefeatScreen(
+            isVictory = isVictory,
+            onDismiss = {
+                // Reset planet to initial state (25% green, 25% pink)
+                val resetDivisions = PlanetState.initializePlanet(createDefaultDivisions())
+                divisions = resetDivisions
+                previousDivisions = resetDivisions
+                PlanetPersistenceManager.saveDivisions(context, resetDivisions)
+                showVictoryDefeatScreen = false
+            }
+        )
+        return
+    }
+
     if (showGame) {
-        val pinkPercentage = PlanetState.getPinkPercentage(divisions)
-        val greenPercentage = PlanetState.getGreenPercentage(divisions)
         GameScreen(
             onBack = { showGame = false },
             onAnswerResult = { isCorrect ->
@@ -458,7 +501,6 @@ fun MainScreen() {
             }
 
             // Pink percentage text with share button - exactly right below the planet
-            val pinkPercentage = PlanetState.getPinkPercentage(divisions)
             val textFont = getTextFont()
             Row(
                 modifier = Modifier
@@ -747,6 +789,227 @@ fun SavePlanetButton(
             textAlign = TextAlign.Center,
             lineHeight = 26.sp
         )
+    }
+}
+
+@Composable
+fun VictoryDefeatScreen(
+    isVictory: Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val language = LanguageManager.getSavedLanguage(context)
+    val robotoSlabFont = FontFamily(
+        Font(R.font.roboto_slab, FontWeight.Normal)
+    )
+    val titleFont = getTitleFont()
+    
+    // Video filename based on victory/defeat
+    val videoFilename = if (isVictory) {
+        "unicorn_lost.mp4" // User won, unicorn lost
+    } else {
+        "unicorn_won.mp4" // AI won, unicorn won
+    }
+    
+    // Text based on victory/defeat and language
+    val messageText = if (isVictory) {
+        if (language == "uk") {
+            "Ви перемогли і захистили планету!\nАле ШІ ніколи не зупиняється,\nі вам потрібно знову почати захищати гру!"
+        } else {
+            "You won and protected the planet!\nBut AI never stops,\nand you need to start protecting the game again!"
+        }
+    } else {
+        if (language == "uk") {
+            "На жаль, ШІ виграв гру\nі захопив планету.\nВи повинні спробувати ще раз,\nщоб захистити її."
+        } else {
+            "Unfortunately, AI won the game\nand conquered the planet.\nYou should take another chance\nto protect it."
+        }
+    }
+    
+    // ExoPlayer state
+    var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    
+    // Create player inside LaunchedEffect
+    LaunchedEffect(videoFilename) {
+        // Release old player if exists
+        player?.release()
+        
+        android.util.Log.d("VictoryDefeatScreen", "Creating player for video: $videoFilename")
+        
+        val newPlayer = ExoPlayer.Builder(context)
+            .build()
+            .apply {
+                // Asset file - load from assets folder using asset:// URI
+                val assetUri = android.net.Uri.parse("asset:///$videoFilename")
+                val mediaItem = MediaItem.fromUri(assetUri)
+                // Use DefaultDataSourceFactory which handles assets automatically
+                val dataSourceFactory = DefaultDataSource.Factory(context)
+                val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
+                val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
+                setMediaSource(mediaSource)
+                
+                // Mute audio - set volume to 0
+                volume = 0f
+                
+                // Add error listener for debugging
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        android.util.Log.e("VictoryDefeatScreen", "ExoPlayer error: ${error.message}", error)
+                    }
+                    
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        val stateName = when(playbackState) {
+                            Player.STATE_IDLE -> "IDLE"
+                            Player.STATE_BUFFERING -> "BUFFERING"
+                            Player.STATE_READY -> "READY"
+                            Player.STATE_ENDED -> "ENDED"
+                            else -> "UNKNOWN"
+                        }
+                        android.util.Log.d("VictoryDefeatScreen", "Playback state: $stateName ($playbackState)")
+                    }
+                    
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        android.util.Log.d("VictoryDefeatScreen", "Is playing: $isPlaying")
+                    }
+                })
+                
+                prepare()
+                playWhenReady = true
+                repeatMode = Player.REPEAT_MODE_ONE // Loop the video
+            }
+        player = newPlayer
+        android.util.Log.d("VictoryDefeatScreen", "Player created successfully for: $videoFilename")
+    }
+    
+    // Cleanup player when composable is disposed
+    DisposableEffect(Unit) {
+        onDispose {
+            android.util.Log.d("VictoryDefeatScreen", "Disposing player for: $videoFilename")
+            player?.release()
+            player = null
+        }
+    }
+    
+    // Black screen with video positioned like in onboarding
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            // Video player - positioned like in onboarding (full width, centered, proper height)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(300.dp)
+            ) {
+                player?.let { exoPlayer ->
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                this.player = exoPlayer
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                useController = false
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            }
+                        },
+                        update = { view ->
+                            if (view.player != exoPlayer) {
+                                view.player = exoPlayer
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } ?: run {
+                    // Show loading text if player is not ready
+                    Text(
+                        text = "Loading video...",
+                        color = Color.White,
+                        fontFamily = robotoSlabFont,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+            
+            // Text right under the video
+            Text(
+                text = messageText,
+                fontFamily = robotoSlabFont,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Normal,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                lineHeight = 26.sp,
+                modifier = Modifier
+                    .padding(top = 24.dp)
+                    .fillMaxWidth()
+            )
+            
+            // "Keep protecting the world" button
+            val coroutineScope = rememberCoroutineScope()
+            var isPressed by remember { mutableStateOf(false) }
+            val scale by animateFloatAsState(
+                targetValue = if (isPressed) 0.92f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "button_scale"
+            )
+            val backgroundColor by animateFloatAsState(
+                targetValue = if (isPressed) 0.85f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "button_alpha"
+            )
+            
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 32.dp)
+                    .padding(horizontal = 48.dp)
+                    .scale(scale)
+                    .background(
+                        color = Color(0xFF1A0F3D).copy(alpha = backgroundColor),
+                        shape = RoundedCornerShape(50.dp)
+                    )
+                    .clickable(
+                        onClick = {
+                            isPressed = true
+                            playSoundEffect(context, R.raw.keyboard_click_327728)
+                            onDismiss()
+                            coroutineScope.launch {
+                                delay(200)
+                                isPressed = false
+                            }
+                        }
+                    )
+                    .padding(vertical = 16.dp, horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.keep_protecting_world),
+                    fontFamily = titleFont,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 24.sp
+                )
+            }
+        }
     }
 }
 
