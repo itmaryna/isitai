@@ -13,9 +13,9 @@
     <string name="which_one_is_ai">Яке зображення AI?</string>
     <string name="find_1_ai">Знайди 1 AI</string>
     <string name="find_1_real">Знайди 1 справжнє</string>
-    <string name="swipe_right_if_ai">Свайп вправо якщо AI, вліво якщо справжнє</string>
+    <string name="swipe_right_if_ai">Свайп вліво, якщо це AI, і свайп вправо, якщо це справжнє</string>
     <string name="listen_and_select_ai">Прослухай звуки і вибери, який з них AI?</string>
-    <string name="listen_and_swipe">Прослухай звук і свайпни вправо, якщо він справжній, і вліво, якщо AI</string>
+    <string name="listen_and_swipe">Свайп вліво, якщо це AI, і свайп вправо, якщо це справжнє</string>
     
     <!-- Toast Messages -->
     <string name="thats_right">Правильно 👍</string>

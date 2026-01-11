@@ -107,6 +107,38 @@ fun isRealImage(imageUrl: String): Boolean {
             urlWithoutParams.contains("/real_", ignoreCase = true)
 }
 
+// Helper function to check if a video URL is AI (starts with "ai_")
+fun isAiVideo(videoUrl: String): Boolean {
+    val urlWithoutParams = videoUrl.substringBefore("?")
+    val fileName = urlWithoutParams.substringAfterLast("/")
+    return fileName.startsWith("ai_", ignoreCase = true) ||
+            urlWithoutParams.contains("/ai_", ignoreCase = true)
+}
+
+// Helper function to check if a video URL is Real (starts with "real_")
+fun isRealVideo(videoUrl: String): Boolean {
+    val urlWithoutParams = videoUrl.substringBefore("?")
+    val fileName = urlWithoutParams.substringAfterLast("/")
+    return fileName.startsWith("real_", ignoreCase = true) ||
+            urlWithoutParams.contains("/real_", ignoreCase = true)
+}
+
+// Helper function to check if an audio URL is AI (starts with "ai_")
+fun isAiAudio(audioUrl: String): Boolean {
+    val urlWithoutParams = audioUrl.substringBefore("?")
+    val fileName = urlWithoutParams.substringAfterLast("/")
+    return fileName.startsWith("ai_", ignoreCase = true) ||
+            urlWithoutParams.contains("/ai_", ignoreCase = true)
+}
+
+// Helper function to check if an audio URL is Real (starts with "real_")
+fun isRealAudio(audioUrl: String): Boolean {
+    val urlWithoutParams = audioUrl.substringBefore("?")
+    val fileName = urlWithoutParams.substringAfterLast("/")
+    return fileName.startsWith("real_", ignoreCase = true) ||
+            urlWithoutParams.contains("/real_", ignoreCase = true)
+}
+
 @Composable
 fun GameScreen(
     onBack: () -> Unit,
@@ -1293,13 +1325,21 @@ fun SwipeGame(
                             val threshold = size.width * 0.3f
                             if (abs(dragOffset) > threshold) {
                                 val swipedRight = dragOffset > 0
+                                val swipedLeft = dragOffset < 0
 
+                                // Check actual filename to determine if it's AI or Real
+                                val isAi = isAiImage(imageUrl)
+                                
                                 // Correctness rule:
-                                // - AI shown: swipe RIGHT = correct, LEFT = wrong
-                                // - Real shown: swipe LEFT = correct, RIGHT = wrong
-                                val correct = (swipedRight && currentShownIsAi) || (!swipedRight && !currentShownIsAi)
+                                // - If filename starts with "ai_": swipe LEFT = correct, swipe RIGHT = wrong
+                                // - If filename starts with "real_": swipe RIGHT = correct, swipe LEFT = wrong
+                                val correct = if (isAi) {
+                                    swipedLeft // AI: swipe left = correct
+                                } else {
+                                    swipedRight // Real: swipe right = correct
+                                }
 
-                                onAnswer(correct, currentShownIsAi)
+                                onAnswer(correct, isAi)
 
                                 currentImageIndex++
                                 dragOffset = 0f
@@ -1315,7 +1355,7 @@ fun SwipeGame(
         ) {
             GameImage(
                 imageUrl = imageUrl,
-                isAi = currentShownIsAi,
+                isAi = isAiImage(imageUrl),
                 onClick = { },
                 modifier = Modifier.fillMaxSize()
             )
@@ -1482,13 +1522,21 @@ fun VideoSwipeGame(
                             val threshold = size.width * 0.3f
                             if (abs(dragOffset) > threshold) {
                                 val swipedRight = dragOffset > 0
+                                val swipedLeft = dragOffset < 0
 
+                                // Check actual filename to determine if it's AI or Real
+                                val isAi = isAiVideo(videoUrl)
+                                
                                 // Correctness rule:
-                                // - AI shown: swipe RIGHT = correct, LEFT = wrong
-                                // - Real shown: swipe LEFT = correct, RIGHT = wrong
-                                val correct = (swipedRight && currentShownIsAi) || (!swipedRight && !currentShownIsAi)
+                                // - If filename starts with "ai_": swipe LEFT = correct, swipe RIGHT = wrong
+                                // - If filename starts with "real_": swipe RIGHT = correct, swipe LEFT = wrong
+                                val correct = if (isAi) {
+                                    swipedLeft // AI: swipe left = correct
+                                } else {
+                                    swipedRight // Real: swipe right = correct
+                                }
 
-                                onAnswer(correct, currentShownIsAi)
+                                onAnswer(correct, isAi)
 
                                 currentVideoIndex++
                                 dragOffset = 0f
@@ -2187,13 +2235,21 @@ fun AudioSwipeGame(
                             val threshold = size.width * 0.3f
                             if (abs(dragOffset) > threshold) {
                                 val swipedRight = dragOffset > 0
+                                val swipedLeft = dragOffset < 0
+                                
+                                // Check actual filename to determine if it's AI or Real
+                                val isAi = isAiAudio(audioUrl)
                                 
                                 // Correctness rule:
-                                // - AI shown: swipe RIGHT = correct, LEFT = wrong
-                                // - Real shown: swipe LEFT = correct, RIGHT = wrong
-                                val correct = (swipedRight && currentShownIsAi) || (!swipedRight && !currentShownIsAi)
+                                // - If filename starts with "ai_": swipe LEFT = correct, swipe RIGHT = wrong
+                                // - If filename starts with "real_": swipe RIGHT = correct, swipe LEFT = wrong
+                                val correct = if (isAi) {
+                                    swipedLeft // AI: swipe left = correct
+                                } else {
+                                    swipedRight // Real: swipe right = correct
+                                }
                                 
-                                onAnswer(correct, currentShownIsAi)
+                                onAnswer(correct, isAi)
                                 
                                 // Move to next audio
                                 currentAudioIndex++
