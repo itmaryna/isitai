@@ -1023,15 +1023,27 @@ fun FinalResultDialog(
             )
 
             val contextForButton = LocalContext.current
-            TextButton(onClick = {
-                playSoundEffect(contextForButton, R.raw.keyboard_click_327728)
-                onDismiss()
-            }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .background(
+                        color = Color(0xFF463775),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable(onClick = {
+                        playSoundEffect(contextForButton, R.raw.keyboard_click_327728)
+                        onDismiss()
+                    })
+                    .padding(vertical = 16.dp, horizontal = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     text = stringResource(R.string.continue_text),
                     color = Color.White,
                     fontFamily = robotoSlabFont,
-                    fontSize = 16.sp
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
