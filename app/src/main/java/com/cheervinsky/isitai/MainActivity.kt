@@ -234,7 +234,8 @@ fun MainScreen() {
 
     // Sound button and player - defined BEFORE early returns to persist across navigation
     // Use a stable key to persist state across navigation
-    var isSoundEnabled by remember(Unit) { mutableStateOf(false) }
+    // Music is ON by default for first-time users
+    var isSoundEnabled by remember(Unit) { mutableStateOf(true) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var wasPlayingBeforePause by remember { mutableStateOf(false) }
     var isAppInBackground by remember { mutableStateOf(false) }
@@ -481,7 +482,9 @@ fun MainScreen() {
                 previousDivisions = updated
             },
             planetPinkPercentage = pinkPercentage,
-            planetGreenPercentage = greenPercentage
+            planetGreenPercentage = greenPercentage,
+            isMusicEnabled = isSoundEnabled,
+            onMusicToggle = { isSoundEnabled = !isSoundEnabled }
         )
         return
     }

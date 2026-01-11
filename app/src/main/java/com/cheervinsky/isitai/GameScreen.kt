@@ -148,7 +148,9 @@ fun GameScreen(
     onBack: () -> Unit,
     onAnswerResult: (Boolean) -> Unit = {},
     planetPinkPercentage: Int = 0, // Percentage of planet conquered by AI Unicorn
-    planetGreenPercentage: Int = 0 // Percentage of planet conquered by winners
+    planetGreenPercentage: Int = 0, // Percentage of planet conquered by winners
+    isMusicEnabled: Boolean = true,
+    onMusicToggle: () -> Unit = {}
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var videoPairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
@@ -510,7 +512,9 @@ fun GameScreen(
                                 quickToastMessage = if (correct) thatsRightText else thatsWrongText
                             },
                             robotoSlabFont = robotoSlabFont,
-                            questionIndex = questionIndex
+                            questionIndex = questionIndex,
+                            isMusicEnabled = isMusicEnabled,
+                            onMusicToggle = onMusicToggle
                         )
                     }
                     GameType.AUDIO_SWIPE_GAME -> {
@@ -523,7 +527,9 @@ fun GameScreen(
                                 quickToastMessage = if (correct) thatsRightText else thatsWrongText
                             },
                             robotoSlabFont = robotoSlabFont,
-                            resetKey = gameResetKey
+                            resetKey = gameResetKey,
+                            isMusicEnabled = isMusicEnabled,
+                            onMusicToggle = onMusicToggle
                         )
                     }
                 }
@@ -1617,7 +1623,9 @@ fun AudioWhichOneIsAiGame(
     audioPairs: List<ImagePair>,
     onAnswer: (Boolean) -> Unit,
     robotoSlabFont: FontFamily,
-    questionIndex: Int
+    questionIndex: Int,
+    isMusicEnabled: Boolean = true,
+    onMusicToggle: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -1749,6 +1757,29 @@ fun AudioWhichOneIsAiGame(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Music toggle button - only for audio games
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable(onClick = {
+                            playSoundEffect(context, R.raw.keyboard_click_327728)
+                            onMusicToggle()
+                        }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isMusicEnabled) "🔊" else "🔇",
+                        fontSize = 24.sp
+                    )
+                }
+            }
+            
             // Left audio button with checkbox
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2160,7 +2191,9 @@ fun AudioSwipeGame(
     audioPairs: List<ImagePair>,
     onAnswer: (Boolean, Boolean) -> Unit, // (isCorrect, audioIsAiShown)
     robotoSlabFont: FontFamily,
-    resetKey: Int
+    resetKey: Int,
+    isMusicEnabled: Boolean = true,
+    onMusicToggle: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -2293,6 +2326,29 @@ fun AudioSwipeGame(
             .fillMaxSize()
             .padding(horizontal = 32.dp)
     ) {
+        // Music toggle button - only for audio games
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(onClick = {
+                        playSoundEffect(context, R.raw.keyboard_click_327728)
+                        onMusicToggle()
+                    }),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isMusicEnabled) "🔊" else "🔇",
+                    fontSize = 24.sp
+                )
+            }
+        }
+        
         // Audio button - centered
         Box(
             modifier = Modifier
