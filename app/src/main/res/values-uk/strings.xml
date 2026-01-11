@@ -33,5 +33,10 @@
     
     <!-- Victory/Defeat Screen -->
     <string name="keep_protecting_world">Продовжуй захищати світ</string>
+    
+    <!-- Audio Game -->
+    <string name="confirm">Підтвердити</string>
+    <string name="sound_1">Звук 1</string>
+    <string name="sound_2">Звук 2</string>
 </resources>
 
