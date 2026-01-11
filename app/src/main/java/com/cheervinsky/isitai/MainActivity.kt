@@ -66,6 +66,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import com.google.android.gms.ads.MobileAds
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import android.view.ViewGroup
 import androidx.compose.ui.viewinterop.AndroidView
@@ -229,6 +232,134 @@ fun MainScreen() {
     var showGame by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
 
+    // Sound button and player - defined BEFORE early returns to persist across navigation
+    // Use a stable key to persist state across navigation
+    var isSoundEnabled by remember(Unit) { mutableStateOf(false) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var wasPlayingBeforePause by remember { mutableStateOf(false) }
+    var isAppInBackground by remember { mutableStateOf(false) }
+    
+    // List of MP3 resource IDs (from raw folder, hyphens converted to underscores)
+    val soundResources = remember {
+        listOf(
+            R.raw.no_copyright_music_201745,
+            R.raw.no_copyright_music_417477,
+            R.raw.no_copyright_music_401732,
+            R.raw.no_copyright_music_400925,
+            R.raw.no_copyright_music_pop_423560,
+            R.raw.no_copyright_music_349745,
+            R.raw.no_copyright_music_fashion_life_240993,
+            R.raw.main_events_no_copyright_music_449047,
+            R.raw.pop_no_copyright_music_459778,
+            R.raw.no_copyright_motivation_462233
+        )
+    }
+    
+    // Handle lifecycle events for background/foreground
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    // App going to background - stop ALL music and sounds completely
+                    isAppInBackground = true
+                    wasPlayingBeforePause = isSoundEnabled
+                    try {
+                        if (mediaPlayer != null) {
+                            if (mediaPlayer?.isPlaying == true) {
+                                mediaPlayer?.stop()
+                            }
+                            mediaPlayer?.release()
+                            mediaPlayer = null
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("MainScreen", "Error stopping music: ${e.message}", e)
+                        mediaPlayer = null
+                    }
+                    // Don't change isSoundEnabled state - keep the button state as is
+                }
+                Lifecycle.Event.ON_RESUME, Lifecycle.Event.ON_START -> {
+                    // App coming to foreground - don't auto-resume, let user control it
+                    // The music will resume automatically if isSoundEnabled is still true
+                    // because LaunchedEffect(isSoundEnabled) will restart the music loop
+                    isAppInBackground = false
+                    wasPlayingBeforePause = false
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+    
+    // Cleanup MediaPlayer when composable is disposed
+    DisposableEffect(Unit) {
+        onDispose {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+            mediaPlayer = null
+        }
+    }
+    
+    // Play random sounds in a loop when enabled
+    LaunchedEffect(isSoundEnabled, isAppInBackground) {
+        if (!isSoundEnabled || isAppInBackground) {
+            // Stop music if disabled or app is in background
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+            mediaPlayer = null
+            wasPlayingBeforePause = false
+            if (isAppInBackground) {
+                // Don't return, just wait until app comes back to foreground
+                return@LaunchedEffect
+            }
+            return@LaunchedEffect
+        }
+        
+        // Loop to play random sounds continuously
+        while (isSoundEnabled && !isAppInBackground) {
+            try {
+                // Get random sound resource ID
+                val randomSoundId = soundResources.random()
+                
+                // Release previous player
+                mediaPlayer?.release()
+                
+                // Create and play new MediaPlayer
+                val player = MediaPlayer.create(context, randomSoundId)
+                if (player != null) {
+                    mediaPlayer = player
+                    player.start()
+                    
+                    // Wait for sound to finish (but check if app went to background)
+                    while (player.isPlaying && isSoundEnabled && !isAppInBackground) {
+                        delay(100)
+                    }
+                    
+                    // If app went to background, stop and exit
+                    if (isAppInBackground) {
+                        player.stop()
+                        player.release()
+                        mediaPlayer = null
+                        break
+                    }
+                    
+                    // Small delay before next sound
+                    if (isSoundEnabled && !isAppInBackground) {
+                        delay(500)
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("SoundButton", "Error playing sound: ${e.message}", e)
+                if (!isAppInBackground) {
+                    delay(1000) // Wait before retrying
+                }
+            }
+        }
+    }
+
     // State to hold the sphere divisions (1000 divisions: 25 rows × 40 columns)
     // CRITICAL: Load saved state synchronously - this MUST happen first and ONLY here
     var divisions by remember {
@@ -384,76 +515,6 @@ fun MainScreen() {
                         .width(320.dp)
                         .height(50.dp)
                 )
-            }
-            
-            // Sound button and player - moved to top level for TopHeader access
-            var isSoundEnabled by remember { mutableStateOf(false) }
-            var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-            
-            // List of MP3 resource IDs (from raw folder, hyphens converted to underscores)
-            val soundResources = remember {
-                listOf(
-                    R.raw.no_copyright_music_201745,
-                    R.raw.no_copyright_music_417477,
-                    R.raw.no_copyright_music_401732,
-                    R.raw.no_copyright_music_400925,
-                    R.raw.no_copyright_music_pop_423560,
-                    R.raw.no_copyright_music_349745,
-                    R.raw.no_copyright_music_fashion_life_240993,
-                    R.raw.main_events_no_copyright_music_449047,
-                    R.raw.pop_no_copyright_music_459778,
-                    R.raw.no_copyright_motivation_462233
-                )
-            }
-            
-            // Cleanup MediaPlayer when composable is disposed
-            DisposableEffect(Unit) {
-                onDispose {
-                    mediaPlayer?.stop()
-                    mediaPlayer?.release()
-                    mediaPlayer = null
-                }
-            }
-            
-            // Play random sounds in a loop when enabled
-            LaunchedEffect(isSoundEnabled) {
-                if (!isSoundEnabled) {
-                    mediaPlayer?.stop()
-                    mediaPlayer?.release()
-                    mediaPlayer = null
-                    return@LaunchedEffect
-                }
-                
-                // Loop to play random sounds continuously
-                while (isSoundEnabled) {
-                    try {
-                        // Get random sound resource ID
-                        val randomSoundId = soundResources.random()
-                        
-                        // Release previous player
-                        mediaPlayer?.release()
-                        
-                        // Create and play new MediaPlayer
-                        val player = MediaPlayer.create(context, randomSoundId)
-                        if (player != null) {
-                            mediaPlayer = player
-                            player.start()
-                            
-                            // Wait for sound to finish
-                            while (player.isPlaying && isSoundEnabled) {
-                                delay(100)
-                            }
-                            
-                            // Small delay before next sound
-                            if (isSoundEnabled) {
-                                delay(500)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        android.util.Log.e("SoundButton", "Error playing sound: ${e.message}", e)
-                        delay(1000) // Wait before retrying
-                    }
-                }
             }
             
             // Sound effects state - read directly from global state

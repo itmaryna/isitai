@@ -17,6 +17,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -556,7 +560,7 @@ fun GameScreen(
                     Font(R.font.roboto_slab, FontWeight.Normal)
                 )
                 Text(
-                    text = "$planetPinkPercentage% conquered!",
+                    text = stringResource(R.string.percent_conquered, planetPinkPercentage),
                     fontFamily = robotoSlabFont,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -1613,6 +1617,35 @@ fun AudioWhichOneIsAiGame(
     var selectedLeft by remember { mutableStateOf(false) }
     var selectedRight by remember { mutableStateOf(false) }
     var isLoadingNewAudio by remember { mutableStateOf(false) }
+    
+    // Stop all audio when app goes to background
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, leftPlayer, rightPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    // Stop all audio players
+                    try {
+                        leftPlayer?.stop()
+                        leftPlayer?.release()
+                        leftPlayer = null
+                        isLeftPlaying = false
+                        rightPlayer?.stop()
+                        rightPlayer?.release()
+                        rightPlayer = null
+                        isRightPlaying = false
+                    } catch (e: Exception) {
+                        android.util.Log.e("AudioWhichOneIsAiGame", "Error stopping audio: ${e.message}", e)
+                    }
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     // Regenerate audio pairs when questionIndex changes
     LaunchedEffect(audioPairs, questionIndex) {
@@ -2126,6 +2159,31 @@ fun AudioSwipeGame(
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var isLoadingNewAudio by remember { mutableStateOf(false) }
+    
+    // Stop audio when app goes to background
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    // Stop audio player
+                    try {
+                        player?.stop()
+                        player?.release()
+                        player = null
+                        isPlaying = false
+                    } catch (e: Exception) {
+                        android.util.Log.e("AudioSwipeGame", "Error stopping audio: ${e.message}", e)
+                    }
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     // Reset audio index when game resets
     LaunchedEffect(resetKey) {

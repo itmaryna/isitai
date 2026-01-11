@@ -1,6 +1,8 @@
 package com.cheervinsky.isitai
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -109,6 +111,32 @@ fun SettingsScreen(
                         fontFamily = robotoSlabFont
                     )
                 }
+            }
+            
+            // Terms and Privacy Policy section
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.terms_and_privacy_policy),
+                    fontFamily = robotoSlabFont,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
+                
+                LanguageOption(
+                    languageName = stringResource(R.string.view_terms_and_privacy_policy),
+                    isSelected = false,
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://itmaryna.github.io/isitaipolicyterms.html"))
+                        context.startActivity(intent)
+                    },
+                    fontFamily = robotoSlabFont
+                )
             }
         }
     }

@@ -41,6 +41,13 @@
     <string name="next">Next</string>
     <string name="check_this_sound">Check this sound</string>
     
+    <!-- Settings -->
+    <string name="terms_and_privacy_policy">Terms and Privacy Policy</string>
+    <string name="view_terms_and_privacy_policy">View Terms and Privacy Policy</string>
+    
+    <!-- Game Progress -->
+    <string name="percent_conquered">%1$d%% conquered!</string>
+    
     <!-- Random Phrases (keeping English for now, can be translated later) -->
     <string name="phrase_1">Check your croissant. If it\'s too perfect, it\'s probably synthetic.</string>
     <string name="phrase_2">If your cat suddenly writes poetry, the Unicorn got to it.</string>

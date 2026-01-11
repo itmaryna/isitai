@@ -40,5 +40,12 @@
     <string name="sound_2">Звук 2</string>
     <string name="next">Далі</string>
     <string name="check_this_sound">Перевір цей звук</string>
+    
+    <!-- Settings -->
+    <string name="terms_and_privacy_policy">Умови та Політика конфіденційності</string>
+    <string name="view_terms_and_privacy_policy">Переглянути Умови та Політику конфіденційності</string>
+    
+    <!-- Game Progress -->
+    <string name="percent_conquered">%1$d%% завойовано!</string>
 </resources>
 
