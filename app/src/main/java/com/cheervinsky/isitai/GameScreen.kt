@@ -152,7 +152,9 @@ fun GameScreen(
     isMusicEnabled: Boolean = true,
     onMusicToggle: () -> Unit = {},
     isSoundEffectsEnabled: Boolean = true,
-    onSoundEffectsToggle: () -> Unit = {}
+    onSoundEffectsToggle: () -> Unit = {},
+    onPauseMusic: () -> Unit = {},
+    onResumeMusic: (wasMusicEnabled: Boolean) -> Unit = {}
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var videoPairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
@@ -553,7 +555,10 @@ fun GameScreen(
                                 quickToastMessage = if (correct) thatsRightText else thatsWrongText
                             },
                             robotoSlabFont = robotoSlabFont,
-                            questionIndex = questionIndex
+                            questionIndex = questionIndex,
+                            isMusicEnabled = isMusicEnabled,
+                            onPauseMusic = onPauseMusic,
+                            onResumeMusic = onResumeMusic
                         )
                     }
                     GameType.AUDIO_SWIPE_GAME -> {
@@ -566,7 +571,10 @@ fun GameScreen(
                                 quickToastMessage = if (correct) thatsRightText else thatsWrongText
                             },
                             robotoSlabFont = robotoSlabFont,
-                            resetKey = gameResetKey
+                            resetKey = gameResetKey,
+                            isMusicEnabled = isMusicEnabled,
+                            onPauseMusic = onPauseMusic,
+                            onResumeMusic = onResumeMusic
                         )
                     }
                 }
@@ -1660,7 +1668,10 @@ fun AudioWhichOneIsAiGame(
     audioPairs: List<ImagePair>,
     onAnswer: (Boolean) -> Unit,
     robotoSlabFont: FontFamily,
-    questionIndex: Int
+    questionIndex: Int,
+    isMusicEnabled: Boolean = true,
+    onPauseMusic: () -> Unit = {},
+    onResumeMusic: (wasMusicEnabled: Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -1672,6 +1683,8 @@ fun AudioWhichOneIsAiGame(
     var selectedLeft by remember { mutableStateOf(false) }
     var selectedRight by remember { mutableStateOf(false) }
     var isLoadingNewAudio by remember { mutableStateOf(false) }
+    // Save music state when audio starts playing (to restore it later)
+    var savedMusicEnabled by remember { mutableStateOf(false) }
     
     // Stop all audio when app goes to background
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1847,7 +1860,19 @@ fun AudioWhichOneIsAiGame(
                         if (isLeftPlaying) {
                             leftPlayer?.pause()
                             isLeftPlaying = false
+                            // Restore music state if it was on before
+                            if (savedMusicEnabled) {
+                                onResumeMusic(savedMusicEnabled)
+                            }
                         } else {
+                            // Save current music state before starting audio
+                            savedMusicEnabled = isMusicEnabled
+                            
+                            // If music is ON, turn it OFF to stop music
+                            if (isMusicEnabled) {
+                                onPauseMusic()
+                            }
+                            
                             coroutineScope.launch(Dispatchers.IO) {
                                 try {
                                     leftPlayer?.release()
@@ -1864,12 +1889,20 @@ fun AudioWhichOneIsAiGame(
                                         setOnCompletionListener {
                                             handler.post {
                                                 isLeftPlaying = false
+                                                // Restore music state if it was on before
+                                                if (savedMusicEnabled) {
+                                                    onResumeMusic(savedMusicEnabled)
+                                                }
                                             }
                                         }
                                         setOnErrorListener { _, what, extra ->
                                             android.util.Log.e("AudioWhichOneIsAiGame", "MediaPlayer error: what=$what, extra=$extra")
                                             handler.post {
                                                 isLeftPlaying = false
+                                                // Restore music state if it was on before
+                                                if (savedMusicEnabled) {
+                                                    onResumeMusic(savedMusicEnabled)
+                                                }
                                             }
                                             true
                                         }
@@ -1946,7 +1979,19 @@ fun AudioWhichOneIsAiGame(
                         if (isRightPlaying) {
                             rightPlayer?.pause()
                             isRightPlaying = false
+                            // Restore music state if it was on before
+                            if (savedMusicEnabled) {
+                                onResumeMusic(savedMusicEnabled)
+                            }
                         } else {
+                            // Save current music state before starting audio
+                            savedMusicEnabled = isMusicEnabled
+                            
+                            // If music is ON, turn it OFF to stop music
+                            if (isMusicEnabled) {
+                                onPauseMusic()
+                            }
+                            
                             coroutineScope.launch(Dispatchers.IO) {
                                 try {
                                     rightPlayer?.release()
@@ -1963,12 +2008,20 @@ fun AudioWhichOneIsAiGame(
                                         setOnCompletionListener {
                                             handler.post {
                                                 isRightPlaying = false
+                                                // Restore music state if it was on before
+                                                if (savedMusicEnabled) {
+                                                    onResumeMusic(savedMusicEnabled)
+                                                }
                                             }
                                         }
                                         setOnErrorListener { _, what, extra ->
                                             android.util.Log.e("AudioWhichOneIsAiGame", "MediaPlayer error: what=$what, extra=$extra")
                                             handler.post {
                                                 isRightPlaying = false
+                                                // Restore music state if it was on before
+                                                if (savedMusicEnabled) {
+                                                    onResumeMusic(savedMusicEnabled)
+                                                }
                                             }
                                             true
                                         }
@@ -2203,7 +2256,10 @@ fun AudioSwipeGame(
     audioPairs: List<ImagePair>,
     onAnswer: (Boolean, Boolean) -> Unit, // (isCorrect, audioIsAiShown)
     robotoSlabFont: FontFamily,
-    resetKey: Int
+    resetKey: Int,
+    isMusicEnabled: Boolean = true,
+    onPauseMusic: () -> Unit = {},
+    onResumeMusic: (wasMusicEnabled: Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -2214,6 +2270,8 @@ fun AudioSwipeGame(
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var isLoadingNewAudio by remember { mutableStateOf(false) }
+    // Save music state when audio starts playing (to restore it later)
+    var savedMusicEnabled by remember { mutableStateOf(false) }
     
     // Stop audio when app goes to background
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -2387,7 +2445,19 @@ fun AudioSwipeGame(
                     if (isPlaying) {
                         player?.pause()
                         isPlaying = false
+                        // Restore music state if it was on before
+                        if (savedMusicEnabled) {
+                            onResumeMusic(savedMusicEnabled)
+                        }
                     } else {
+                        // Save current music state before starting audio
+                        savedMusicEnabled = isMusicEnabled
+                        
+                        // If music is ON, turn it OFF to stop music
+                        if (isMusicEnabled) {
+                            onPauseMusic()
+                        }
+                        
                         coroutineScope.launch(Dispatchers.IO) {
                             try {
                                 player?.release()
@@ -2404,12 +2474,20 @@ fun AudioSwipeGame(
                                     setOnCompletionListener {
                                         handler.post {
                                             isPlaying = false
+                                            // Restore music state if it was on before
+                                            if (savedMusicEnabled) {
+                                                onResumeMusic(savedMusicEnabled)
+                                            }
                                         }
                                     }
                                     setOnErrorListener { _, what, extra ->
                                         android.util.Log.e("AudioSwipeGame", "MediaPlayer error: what=$what, extra=$extra")
                                         handler.post {
                                             isPlaying = false
+                                            // Restore music state if it was on before
+                                            if (savedMusicEnabled) {
+                                                onResumeMusic(savedMusicEnabled)
+                                            }
                                         }
                                         true
                                     }

@@ -485,7 +485,21 @@ fun MainScreen() {
             isMusicEnabled = isSoundEnabled,
             onMusicToggle = { isSoundEnabled = !isSoundEnabled },
             isSoundEffectsEnabled = isSoundEffectsEnabledState.value,
-            onSoundEffectsToggle = { isSoundEffectsEnabled = !isSoundEffectsEnabled }
+            onSoundEffectsToggle = { isSoundEffectsEnabled = !isSoundEffectsEnabled },
+            onPauseMusic = { 
+                // Turn off music button when audio game starts playing (if it was on)
+                // This will stop the music through the normal music toggle mechanism
+                if (isSoundEnabled) {
+                    isSoundEnabled = false
+                }
+            },
+            onResumeMusic = { wasMusicEnabled ->
+                // Turn music back on when audio game stops playing (if it was on before)
+                // This will resume the music through the normal music toggle mechanism
+                if (wasMusicEnabled && !isSoundEnabled) {
+                    isSoundEnabled = true
+                }
+            }
         )
         return
     }
