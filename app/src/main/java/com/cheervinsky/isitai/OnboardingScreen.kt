@@ -85,7 +85,11 @@ fun OnboardingScreen(
         if (language == "uk") {
             listOf(
                 OnboardingSlide("Світ перейшов під нове керівництво."),
-                OnboardingSlide("ШІ захоплює планету.\nТихо.\nЕфективно."),
+                OnboardingSlide(
+                    "ШІ захоплює планету.\nТихо.\nЕфективно.",
+                    videoUrl = getVideoUrl(context, "20260105_0030_New Video_storyboard_01ke5nhvvwfv38jf5rwpm10v24.mp4"),
+                    videoPosition = VideoPosition.BelowText
+                ),
                 OnboardingSlide(
                     "Злий ШІ-Єдиноріг поширює синтетичний хаос на все, що ти бачиш.",
                     showIcon = false,
@@ -107,7 +111,11 @@ fun OnboardingScreen(
         } else {
             listOf(
                 OnboardingSlide("The world is under new management."),
-                OnboardingSlide("AI is conquering the planet.\nQuietly.\nEfficiently."),
+                OnboardingSlide(
+                    "AI is conquering the planet.\nQuietly.\nEfficiently.",
+                    videoUrl = getVideoUrl(context, "20260105_0030_New Video_storyboard_01ke5nhvvwfv38jf5rwpm10v24.mp4"),
+                    videoPosition = VideoPosition.BelowText
+                ),
                 OnboardingSlide(
                     "An evil AI Unicorn is spreading synthetic chaos across everything you see.",
                     showIcon = false,
@@ -348,23 +356,34 @@ fun OnboardingScreen(
                             )
                             
                             if (slide.videoUrl != null && slide.videoPosition == VideoPosition.BelowText) {
-                                // Calculate animation state for slide 8 video (index 7) - fade + scale when visible
-                                val slide8Animation = remember {
+                                // Calculate animation state for videos below text (slide 2 index 1, slide 8 index 7) - fade + scale when visible
+                                val belowTextAnimation = remember {
                                     derivedStateOf {
-                                        if (screenWidth > 0 && index == 7) {
+                                        if (screenWidth > 0 && (index == 1 || index == 7)) {
                                             when {
-                                                listState.firstVisibleItemIndex == 6 -> {
+                                                // Slide 2 (index 1) animations
+                                                index == 1 && listState.firstVisibleItemIndex == 0 -> {
                                                     val progress = (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
                                                     Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
                                                 }
-                                                listState.firstVisibleItemIndex == 7 -> {
+                                                index == 1 && listState.firstVisibleItemIndex == 1 -> {
                                                     val progress = 1f - (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
                                                     Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
                                                 }
-                                                listState.firstVisibleItemIndex == 7 -> Pair(1f, 1f)
+                                                index == 1 && listState.firstVisibleItemIndex == 1 && listState.firstVisibleItemScrollOffset == 0 -> Pair(1f, 1f)
+                                                // Slide 8 (index 7) animations
+                                                index == 7 && listState.firstVisibleItemIndex == 6 -> {
+                                                    val progress = (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                                                    Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                                                }
+                                                index == 7 && listState.firstVisibleItemIndex == 7 -> {
+                                                    val progress = 1f - (listState.firstVisibleItemScrollOffset.toFloat() / screenWidth).coerceIn(0f, 1f)
+                                                    Pair(progress, 0.9f + (progress * 0.1f)) // alpha, scale
+                                                }
+                                                index == 7 && listState.firstVisibleItemIndex == 7 && listState.firstVisibleItemScrollOffset == 0 -> Pair(1f, 1f)
                                                 else -> Pair(0f, 0.9f)
                                             }
-                                        } else if (index == 7) Pair(1f, 1f) else Pair(0f, 0.9f)
+                                        } else if (index == 1 || index == 7) Pair(1f, 1f) else Pair(0f, 0.9f)
                                     }
                                 }.value
                                 
@@ -376,9 +395,9 @@ fun OnboardingScreen(
                                         .fillMaxWidth()
                                         .height(300.dp) // Same size as slide 2 and 3
                                         .graphicsLayer {
-                                            alpha = slide8Animation.first
-                                            scaleX = slide8Animation.second
-                                            scaleY = slide8Animation.second
+                                            alpha = belowTextAnimation.first
+                                            scaleX = belowTextAnimation.second
+                                            scaleY = belowTextAnimation.second
                                         }
                                 )
                             }

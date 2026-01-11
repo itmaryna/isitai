@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.cheervinsky.isitai.R
 import com.cheervinsky.isitai.ui.theme.IsitaiTheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
@@ -65,7 +66,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import com.google.android.gms.ads.MobileAds
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import coil.ImageLoader
 import coil.disk.DiskCache
@@ -191,6 +191,17 @@ fun AppContent() {
     }
     
     MainScreen()
+}
+
+// Sound effect helper function
+fun playSoundEffect(context: Context, soundResId: Int) {
+    try {
+        val player = MediaPlayer.create(context, soundResId)
+        player?.setOnCompletionListener { it.release() }
+        player?.start()
+    } catch (e: Exception) {
+        android.util.Log.e("SoundEffect", "Error playing sound: ${e.message}", e)
+    }
 }
 
 @Composable
@@ -325,8 +336,82 @@ fun MainScreen() {
                 )
             }
             
+            // Sound button and player - moved to top level for TopHeader access
+            var isSoundEnabled by remember { mutableStateOf(false) }
+            var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+            
+            // List of MP3 resource IDs (from raw folder, hyphens converted to underscores)
+            val soundResources = remember {
+                listOf(
+                    R.raw.no_copyright_music_201745,
+                    R.raw.no_copyright_music_417477,
+                    R.raw.no_copyright_music_401732,
+                    R.raw.no_copyright_music_400925,
+                    R.raw.no_copyright_music_pop_423560,
+                    R.raw.no_copyright_music_349745,
+                    R.raw.no_copyright_music_fashion_life_240993,
+                    R.raw.main_events_no_copyright_music_449047,
+                    R.raw.pop_no_copyright_music_459778,
+                    R.raw.no_copyright_motivation_462233
+                )
+            }
+            
+            // Cleanup MediaPlayer when composable is disposed
+            DisposableEffect(Unit) {
+                onDispose {
+                    mediaPlayer?.stop()
+                    mediaPlayer?.release()
+                    mediaPlayer = null
+                }
+            }
+            
+            // Play random sounds in a loop when enabled
+            LaunchedEffect(isSoundEnabled) {
+                if (!isSoundEnabled) {
+                    mediaPlayer?.stop()
+                    mediaPlayer?.release()
+                    mediaPlayer = null
+                    return@LaunchedEffect
+                }
+                
+                // Loop to play random sounds continuously
+                while (isSoundEnabled) {
+                    try {
+                        // Get random sound resource ID
+                        val randomSoundId = soundResources.random()
+                        
+                        // Release previous player
+                        mediaPlayer?.release()
+                        
+                        // Create and play new MediaPlayer
+                        val player = MediaPlayer.create(context, randomSoundId)
+                        if (player != null) {
+                            mediaPlayer = player
+                            player.start()
+                            
+                            // Wait for sound to finish
+                            while (player.isPlaying && isSoundEnabled) {
+                                delay(100)
+                            }
+                            
+                            // Small delay before next sound
+                            if (isSoundEnabled) {
+                                delay(500)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("SoundButton", "Error playing sound: ${e.message}", e)
+                        delay(1000) // Wait before retrying
+                    }
+                }
+            }
+            
             // Top header section - fixed height, no spacing
-            TopHeader(onSettingsClick = { showSettings = true })
+            TopHeader(
+                onSettingsClick = { showSettings = true },
+                isSoundEnabled = isSoundEnabled,
+                onSoundToggle = { isSoundEnabled = !isSoundEnabled }
+            )
 
             // Sphere view - positioned right under the logo with no spacing
             // Using fillMaxWidth and fillMaxHeight to take remaining space
@@ -346,6 +431,8 @@ fun MainScreen() {
                     modifier = Modifier.fillMaxSize(),
                     divisions = divisions,
                     onDivisionClick = { row, col ->
+                        // Play click sound
+                        playSoundEffect(context, R.raw.keyboard_click_327728)
                         // Get random phrase based on language
                         val language = LanguageManager.getSavedLanguage(context)
                         val phrase = PlanetPhrases.getRandomPhrase(language)
@@ -359,98 +446,6 @@ fun MainScreen() {
                         )
                     }
                 )
-                
-                // Sound button and player
-                var isSoundEnabled by remember { mutableStateOf(false) }
-                var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-                
-                // List of MP3 resource IDs (from raw folder, hyphens converted to underscores)
-                val soundResources = remember {
-                    listOf(
-                        R.raw.no_copyright_music_201745,
-                        R.raw.no_copyright_music_417477,
-                        R.raw.no_copyright_music_401732,
-                        R.raw.no_copyright_music_400925,
-                        R.raw.no_copyright_music_pop_423560,
-                        R.raw.no_copyright_music_349745,
-                        R.raw.no_copyright_music_fashion_life_240993,
-                        R.raw.main_events_no_copyright_music_449047,
-                        R.raw.pop_no_copyright_music_459778,
-                        R.raw.no_copyright_motivation_462233
-                    )
-                }
-                
-                // Cleanup MediaPlayer when composable is disposed
-                DisposableEffect(Unit) {
-                    onDispose {
-                        mediaPlayer?.stop()
-                        mediaPlayer?.release()
-                        mediaPlayer = null
-                    }
-                }
-                
-                // Play random sounds in a loop when enabled
-                LaunchedEffect(isSoundEnabled) {
-                    if (!isSoundEnabled) {
-                        mediaPlayer?.stop()
-                        mediaPlayer?.release()
-                        mediaPlayer = null
-                        return@LaunchedEffect
-                    }
-                    
-                    // Loop to play random sounds continuously
-                    while (isSoundEnabled) {
-                        try {
-                            // Get random sound resource ID
-                            val randomSoundId = soundResources.random()
-                            
-                            // Release previous player
-                            mediaPlayer?.release()
-                            
-                            // Create and play new MediaPlayer
-                            val player = MediaPlayer.create(context, randomSoundId)
-                            if (player != null) {
-                                mediaPlayer = player
-                                player.start()
-                                
-                                // Wait for sound to finish
-                                while (player.isPlaying && isSoundEnabled) {
-                                    delay(100)
-                                }
-                                
-                                // Small delay before next sound
-                                if (isSoundEnabled) {
-                                    delay(500)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.e("SoundButton", "Error playing sound: ${e.message}", e)
-                            delay(1000) // Wait before retrying
-                        }
-                    }
-                }
-                
-                // Sound button positioned on the right side
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    IconButton(
-                        onClick = {
-                            isSoundEnabled = !isSoundEnabled
-                        },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        // Use text or emoji as icon since VolumeUp/VolumeMute may not be available
-                        Text(
-                            text = if (isSoundEnabled) "🔊" else "🔇",
-                            fontSize = 24.sp,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                }
                 
                 // Show phrase popup
                 if (showPhrasePopup && phrasePopupPosition != null) {
@@ -477,6 +472,8 @@ fun MainScreen() {
                 // Share button on the left
                 IconButton(
                     onClick = {
+                        // Play click sound
+                        playSoundEffect(context, R.raw.keyboard_click_327728)
                         // Get localized share message based on current language
                         val shareText = context.getString(R.string.share_message, context.getString(R.string.app_name))
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -525,7 +522,11 @@ fun MainScreen() {
 }
 
 @Composable
-fun TopHeader(onSettingsClick: () -> Unit = {}) {
+fun TopHeader(
+    onSettingsClick: () -> Unit = {},
+    isSoundEnabled: Boolean = false,
+    onSoundToggle: () -> Unit = {}
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -540,18 +541,40 @@ fun TopHeader(onSettingsClick: () -> Unit = {}) {
                 .align(Alignment.Center)
         )
 
+        // Sound button on the left side
+        val context = LocalContext.current
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(40.dp)
+                .clickable(onClick = {
+                    playSoundEffect(context, R.raw.keyboard_click_327728)
+                    onSoundToggle()
+                }),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (isSoundEnabled) "🔊" else "🔇",
+                fontSize = 24.sp
+            )
+        }
+
         // Settings icon on the right - using Box instead of IconButton to avoid default padding
+        val contextForSettings = LocalContext.current
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .size(48.dp)
-                .clickable(onClick = onSettingsClick),
+                .size(40.dp)
+                .clickable(onClick = {
+                    playSoundEffect(contextForSettings, R.raw.keyboard_click_327728)
+                    onSettingsClick()
+                }),
             contentAlignment = Alignment.Center
         ) {
             Image(
                 painter = painterResource(id = R.drawable.settings_button),
                 contentDescription = "Settings",
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
     }
@@ -674,6 +697,7 @@ fun SavePlanetButton(
 ) {
     val titleFont = getTitleFont()
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
     var isPressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.92f else 1f,
@@ -702,6 +726,7 @@ fun SavePlanetButton(
             .clickable(
                 onClick = {
                     isPressed = true
+                    playSoundEffect(context, R.raw.keyboard_click_327728)
                     onStartGame()
                     // Reset after animation
                     coroutineScope.launch {

@@ -45,7 +45,9 @@ import coil.compose.AsyncImage
 import com.cheervinsky.isitai.R
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import android.content.Context
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
@@ -270,8 +272,47 @@ fun GameScreen(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Header with X button
-            GameHeader(onClose = onBack)
+            // Top AdMob banner - centered, positioned below status bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 4.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                AdMobBanner(
+                    adUnitId = "ca-app-pub-9720598880619526/9033370494", // Top banner unit ID
+                    modifier = Modifier
+                        .width(320.dp)
+                        .height(50.dp)
+                )
+            }
+            
+            // Header with X button (close button) - minimal padding, right under ad banner
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                // X button on the right
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(48.dp)
+                        .clickable(onClick = {
+                            playSoundEffect(context, R.raw.keyboard_click_327728)
+                            onBack()
+                        }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
 
             // Render game based on current game type
             Box(modifier = Modifier.weight(1f)) {
@@ -430,6 +471,15 @@ fun GameScreen(
 
         // Quick toast for individual answers
         if (showQuickToast) {
+            // Play success or wrong sound based on result
+            LaunchedEffect(showQuickToast, isQuickToastCorrect) {
+                if (isQuickToastCorrect) {
+                    playSoundEffect(context, R.raw.short_success_sound_glockenspiel_treasure_video_game_6346)
+                } else {
+                    playSoundEffect(context, R.raw.wrong_100536)
+                }
+            }
+            
             LaunchedEffect(showQuickToast) {
                 kotlinx.coroutines.delay(500) // Show for 500ms then dismiss
                 showQuickToast = false
@@ -573,6 +623,8 @@ fun GameImage(
             .clickable(
                 onClick = {
                     isPressed = true
+                    // Play click sound
+                    playSoundEffect(context, R.raw.keyboard_click_327728)
                     onClick()
                     // Reset after animation
                     coroutineScope.launch {
@@ -862,7 +914,11 @@ fun FinalResultDialog(
                 textAlign = TextAlign.Center
             )
 
-            TextButton(onClick = onDismiss) {
+            val contextForButton = LocalContext.current
+            TextButton(onClick = {
+                playSoundEffect(contextForButton, R.raw.keyboard_click_327728)
+                onDismiss()
+            }) {
                 Text(
                     text = stringResource(R.string.continue_text),
                     color = Color.White,
