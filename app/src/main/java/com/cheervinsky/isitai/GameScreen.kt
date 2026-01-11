@@ -69,6 +69,8 @@ import javax.net.ssl.X509TrustManager
 import java.security.SecureRandom
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import android.media.MediaPlayer
+import android.net.Uri
 
 data class ImagePair(
     val aiImageUrl: String,
@@ -109,6 +111,7 @@ fun GameScreen(
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var videoPairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
+    var audioPairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var currentGameTypeIndex by remember { mutableStateOf(0) } // Track current game type index for cycling
     var availableGameTypes by remember { mutableStateOf<List<GameType>>(GameType.values().toList()) } // List of available game types (start with all)
@@ -178,9 +181,10 @@ fun GameScreen(
         progressResults = listOf(null, null, null, null, null)
         currentGameTypeIndex = 0
 
-        // Fetch art list and video list separately
+        // Fetch art list, video list, and audio list separately
         val artResult = ArtRepository.fetchArtList()
         val videoResult = ArtRepository.fetchVideoList()
+        val audioResult = ArtRepository.fetchAudioList()
         
         artResult.onSuccess { artList ->
             val pairs = ArtRepository.convertToImagePairs(artList)
@@ -200,13 +204,24 @@ fun GameScreen(
             videoPairs = emptyList()
         }
         
-        // Mark loading as complete after both fetches (success or failure)
+        audioResult.onSuccess { audioList ->
+            val audios = ArtRepository.convertToAudioPairs(audioList)
+            audioPairs = audios
+            android.util.Log.d("GameScreen", "Loaded ${audios.size} audio pairs")
+        }.onFailure { error ->
+            android.util.Log.e("GameScreen", "Failed to fetch audio list: ${error.message}", error)
+            // Set empty list if fetch fails
+            audioPairs = emptyList()
+        }
+        
+        // Mark loading as complete after all fetches (success or failure)
         isLoading = false
     }
 
     // Check if we have content for the current game type
     val hasContent = when (currentGameType) {
         GameType.VIDEO_SWIPE_GAME -> videoPairs.isNotEmpty()
+        GameType.AUDIO_WHICH_ONE_IS_AI, GameType.AUDIO_SWIPE_GAME -> audioPairs.isNotEmpty()
         else -> imagePairs.isNotEmpty()
     }
     
@@ -303,6 +318,8 @@ fun GameScreen(
                     GameType.FIND_ONE_REAL_4 -> stringResource(R.string.find_1_real)
                     GameType.SWIPE_GAME -> stringResource(R.string.swipe_right_if_ai)
                     GameType.VIDEO_SWIPE_GAME -> stringResource(R.string.swipe_right_if_ai)
+                    GameType.AUDIO_WHICH_ONE_IS_AI -> stringResource(R.string.listen_and_select_ai)
+                    GameType.AUDIO_SWIPE_GAME -> stringResource(R.string.listen_and_swipe)
                 }
                 
                 Text(
@@ -433,6 +450,32 @@ fun GameScreen(
                         VideoSwipeGame(
                             videoPairs = videoPairs,
                             onAnswer = { correct, videoIsAi ->
+                                isCorrect = correct
+                                isQuickToastCorrect = correct
+                                showQuickToast = true
+                                quickToastMessage = if (correct) thatsRightText else thatsWrongText
+                            },
+                            robotoSlabFont = robotoSlabFont,
+                            resetKey = gameResetKey
+                        )
+                    }
+                    GameType.AUDIO_WHICH_ONE_IS_AI -> {
+                        AudioWhichOneIsAiGame(
+                            audioPairs = audioPairs,
+                            onAnswer = { correct ->
+                                isCorrect = correct
+                                isQuickToastCorrect = correct
+                                showQuickToast = true
+                                quickToastMessage = if (correct) thatsRightText else thatsWrongText
+                            },
+                            robotoSlabFont = robotoSlabFont,
+                            questionIndex = questionIndex
+                        )
+                    }
+                    GameType.AUDIO_SWIPE_GAME -> {
+                        AudioSwipeGame(
+                            audioPairs = audioPairs,
+                            onAnswer = { correct, audioIsAi ->
                                 isCorrect = correct
                                 isQuickToastCorrect = correct
                                 showQuickToast = true
@@ -1498,3 +1541,426 @@ fun VideoSwipeGame(
 }
 
 
+
+// Game Type 8: Audio Which One is AI? (2 audio files, pick AI)
+@Composable
+fun AudioWhichOneIsAiGame(
+    audioPairs: List<ImagePair>,
+    onAnswer: (Boolean) -> Unit,
+    robotoSlabFont: FontFamily,
+    questionIndex: Int
+) {
+    val context = LocalContext.current
+    var currentPair by remember { mutableStateOf<ImagePair?>(null) }
+    var leftPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var rightPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isLeftPlaying by remember { mutableStateOf(false) }
+    var isRightPlaying by remember { mutableStateOf(false) }
+
+    // Regenerate audio pairs when questionIndex changes
+    LaunchedEffect(audioPairs, questionIndex) {
+        if (audioPairs.isNotEmpty()) {
+            currentPair = audioPairs.random()
+        }
+    }
+
+    // Cleanup players when composable is disposed
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            leftPlayer?.release()
+            rightPlayer?.release()
+            leftPlayer = null
+            rightPlayer = null
+        }
+    }
+
+    if (currentPair == null) {
+        // Show loading or empty state
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            if (audioPairs.isEmpty()) {
+                Text(
+                    text = "Loading audio...",
+                    color = Color.White,
+                    fontFamily = robotoSlabFont,
+                    fontSize = 18.sp
+                )
+            } else {
+                Text(
+                    text = "No audio available",
+                    color = Color.White,
+                    fontFamily = robotoSlabFont,
+                    fontSize = 18.sp
+                )
+            }
+        }
+        return
+    }
+
+    val pair = currentPair!!
+    val isAiOnLeft = remember(pair, questionIndex) { kotlin.random.Random.nextBoolean() }
+    
+    val leftAudioUrl = if (isAiOnLeft) pair.aiImageUrl else pair.realImageUrl
+    val rightAudioUrl = if (isAiOnLeft) pair.realImageUrl else pair.aiImageUrl
+    val leftIsAi = isAiOnLeft
+    val rightIsAi = !isAiOnLeft
+    
+    // Extract audio name from URL (remove path and extension)
+    val leftAudioName = leftAudioUrl.substringAfterLast("/").substringBeforeLast(".").replace("ai_", "").replace("real_", "").replace("_", " ").replaceFirstChar { it.uppercaseChar() }
+    val rightAudioName = rightAudioUrl.substringAfterLast("/").substringBeforeLast(".").replace("ai_", "").replace("real_", "").replace("_", " ").replaceFirstChar { it.uppercaseChar() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Left audio button
+            AudioButton(
+                audioUrl = leftAudioUrl,
+                audioName = leftAudioName,
+                isPlaying = isLeftPlaying,
+                onPlayPauseClick = {
+                    // Stop right player if playing
+                    if (isRightPlaying) {
+                        rightPlayer?.pause()
+                        isRightPlaying = false
+                    }
+                    
+                    if (isLeftPlaying) {
+                        leftPlayer?.pause()
+                        isLeftPlaying = false
+                    } else {
+                        try {
+                            leftPlayer?.release()
+                            val player = MediaPlayer().apply {
+                                setDataSource(context, Uri.parse(leftAudioUrl))
+                                prepare()
+                                setOnCompletionListener {
+                                    isLeftPlaying = false
+                                }
+                                start()
+                            }
+                            leftPlayer = player
+                            isLeftPlaying = true
+                        } catch (e: Exception) {
+                            android.util.Log.e("AudioWhichOneIsAiGame", "Error playing audio: ${e.message}", e)
+                        }
+                    }
+                },
+                onClick = {
+                    val clickedIsAi = leftIsAi
+                    onAnswer(clickedIsAi)
+                },
+                robotoSlabFont = robotoSlabFont,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Right audio button
+            AudioButton(
+                audioUrl = rightAudioUrl,
+                audioName = rightAudioName,
+                isPlaying = isRightPlaying,
+                onPlayPauseClick = {
+                    // Stop left player if playing
+                    if (isLeftPlaying) {
+                        leftPlayer?.pause()
+                        isLeftPlaying = false
+                    }
+                    
+                    if (isRightPlaying) {
+                        rightPlayer?.pause()
+                        isRightPlaying = false
+                    } else {
+                        try {
+                            rightPlayer?.release()
+                            val player = MediaPlayer().apply {
+                                setDataSource(context, Uri.parse(rightAudioUrl))
+                                prepare()
+                                setOnCompletionListener {
+                                    isRightPlaying = false
+                                }
+                                start()
+                            }
+                            rightPlayer = player
+                            isRightPlaying = true
+                        } catch (e: Exception) {
+                            android.util.Log.e("AudioWhichOneIsAiGame", "Error playing audio: ${e.message}", e)
+                        }
+                    }
+                },
+                onClick = {
+                    val clickedIsAi = rightIsAi
+                    onAnswer(clickedIsAi)
+                },
+                robotoSlabFont = robotoSlabFont,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+// Audio Button Component
+@Composable
+fun AudioButton(
+    audioUrl: String,
+    audioName: String,
+    isPlaying: Boolean,
+    onPlayPauseClick: () -> Unit,
+    onClick: () -> Unit,
+    robotoSlabFont: FontFamily,
+    modifier: Modifier = Modifier
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var isPressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "button_scale"
+    )
+
+    Box(
+        modifier = modifier
+            .scale(scale)
+            .background(
+                color = Color.Black,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .border(
+                width = 2.dp,
+                color = Color.White,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = {
+                isPressed = true
+                onClick()
+                coroutineScope.launch {
+                    delay(200)
+                    isPressed = false
+                }
+            })
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Play/Pause button - using text instead of icon
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable(onClick = onPlayPauseClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isPlaying) "⏸" else "▶",
+                    color = Color(0xFF2DE7A7), // Green color
+                    fontSize = 24.sp,
+                    fontFamily = robotoSlabFont
+                )
+            }
+            
+            // Audio name
+            Text(
+                text = audioName,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = robotoSlabFont,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center
+            )
+            
+            // Spacer to balance layout
+            Spacer(modifier = Modifier.size(48.dp))
+        }
+    }
+}
+
+// Game Type 9: Audio Swipe Game
+@Composable
+fun AudioSwipeGame(
+    audioPairs: List<ImagePair>,
+    onAnswer: (Boolean, Boolean) -> Unit, // (isCorrect, audioIsAiShown)
+    robotoSlabFont: FontFamily,
+    resetKey: Int
+) {
+    val context = LocalContext.current
+    var currentAudioIndex by remember { mutableStateOf(0) }
+    var currentAudioUrl by remember { mutableStateOf<String?>(null) }
+    var currentShownIsAi by remember { mutableStateOf(false) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+
+    // Reset audio index when game resets
+    LaunchedEffect(resetKey) {
+        currentAudioIndex = 0
+        dragOffset = 0f
+        currentAudioUrl = null
+        currentShownIsAi = false
+        player?.release()
+        player = null
+        isPlaying = false
+    }
+
+    // Round configuration: 5 questions per swipe round
+    val roundSize = 5
+    val roundRandom = remember(resetKey) {
+        kotlin.random.Random(System.currentTimeMillis() + resetKey * 31_337L)
+    }
+
+    val shuffledPairs = remember(audioPairs, resetKey) {
+        if (audioPairs.isEmpty()) emptyList() else audioPairs.shuffled(roundRandom)
+    }
+
+    val audioTypeSequence = remember(resetKey, shuffledPairs) {
+        if (shuffledPairs.isEmpty()) {
+            emptyList<Boolean>()
+        } else {
+            val types = mutableListOf(true, false) + List(roundSize - 2) { roundRandom.nextBoolean() }
+            types.shuffled(roundRandom)
+        }
+    }
+
+    LaunchedEffect(shuffledPairs, currentAudioIndex) {
+        if (shuffledPairs.isNotEmpty() && audioTypeSequence.isNotEmpty()) {
+            val pair = shuffledPairs[currentAudioIndex % shuffledPairs.size]
+            val showAi = audioTypeSequence[currentAudioIndex % roundSize]
+            
+            currentShownIsAi = showAi
+            currentAudioUrl = if (showAi) pair.aiImageUrl else pair.realImageUrl
+            dragOffset = 0f
+            
+            // Stop and release previous player
+            player?.release()
+            player = null
+            isPlaying = false
+        }
+    }
+
+    // Cleanup player when composable is disposed
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            player?.release()
+            player = null
+        }
+    }
+
+    val audioUrl = currentAudioUrl
+    
+    if (audioUrl == null) {
+        // Show loading or empty state
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            if (audioPairs.isEmpty()) {
+                Text(
+                    text = "Loading audio...",
+                    color = Color.White,
+                    fontFamily = robotoSlabFont,
+                    fontSize = 18.sp
+                )
+            } else {
+                Text(
+                    text = "No audio available",
+                    color = Color.White,
+                    fontFamily = robotoSlabFont,
+                    fontSize = 18.sp
+                )
+            }
+        }
+        return
+    }
+    
+    // Extract audio name from URL
+    val audioName = audioUrl.substringAfterLast("/").substringBeforeLast(".").replace("ai_", "").replace("real_", "").replace("_", " ").replaceFirstChar { it.uppercaseChar() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp)
+    ) {
+        // Audio button - centered
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .offset { IntOffset(dragOffset.roundToInt(), 0) }
+                .pointerInput(resetKey, currentAudioIndex) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            val threshold = size.width * 0.3f
+                            if (abs(dragOffset) > threshold) {
+                                val swipedRight = dragOffset > 0
+                                
+                                // Correctness rule:
+                                // - AI shown: swipe RIGHT = correct, LEFT = wrong
+                                // - Real shown: swipe LEFT = correct, RIGHT = wrong
+                                val correct = (swipedRight && currentShownIsAi) || (!swipedRight && !currentShownIsAi)
+                                
+                                onAnswer(correct, currentShownIsAi)
+                                
+                                // Move to next audio
+                                currentAudioIndex++
+                                dragOffset = 0f
+                            } else {
+                                // Snap back
+                                dragOffset = 0f
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            dragOffset = (dragOffset + dragAmount.x).coerceIn(-size.width.toFloat(), size.width.toFloat())
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            AudioButton(
+                audioUrl = audioUrl,
+                audioName = audioName,
+                isPlaying = isPlaying,
+                onPlayPauseClick = {
+                    if (isPlaying) {
+                        player?.pause()
+                        isPlaying = false
+                    } else {
+                        try {
+                            player?.release()
+                            val newPlayer = MediaPlayer().apply {
+                                setDataSource(context, Uri.parse(audioUrl))
+                                prepare()
+                                setOnCompletionListener {
+                                    isPlaying = false
+                                }
+                                start()
+                            }
+                            player = newPlayer
+                            isPlaying = true
+                        } catch (e: Exception) {
+                            android.util.Log.e("AudioSwipeGame", "Error playing audio: ${e.message}", e)
+                        }
+                    }
+                },
+                onClick = { /* No click action for swipe game */ },
+                robotoSlabFont = robotoSlabFont,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

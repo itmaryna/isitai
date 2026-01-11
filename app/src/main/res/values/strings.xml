@@ -14,6 +14,8 @@
     <string name="find_1_ai">Find 1 AI</string>
     <string name="find_1_real">Find 1 Real</string>
     <string name="swipe_right_if_ai">Swipe right if AI, left if Real</string>
+    <string name="listen_and_select_ai">Listen to the sounds and select which one is AI?</string>
+    <string name="listen_and_swipe">Listen to the sound and swipe right if it\'s real and left if AI</string>
     
     <!-- Toast Messages -->
     <string name="thats_right">That\'s right 👍</string>
