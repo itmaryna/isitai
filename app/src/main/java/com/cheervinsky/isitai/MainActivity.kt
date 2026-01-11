@@ -204,7 +204,14 @@ fun AppContent() {
 }
 
 // Sound effect helper function
+// Global state for sound effects mute - use mutableStateOf so Compose can track changes
+var isSoundEffectsEnabledState = mutableStateOf(true)
+var isSoundEffectsEnabled: Boolean
+    get() = isSoundEffectsEnabledState.value
+    set(value) { isSoundEffectsEnabledState.value = value }
+
 fun playSoundEffect(context: Context, soundResId: Int) {
+    if (!isSoundEffectsEnabled) return // Don't play if sound effects are muted
     try {
         val player = MediaPlayer.create(context, soundResId)
         player?.setOnCompletionListener { it.release() }
@@ -449,11 +456,20 @@ fun MainScreen() {
                 }
             }
             
+            // Sound effects state - read directly from global state
+            // The global state is now a mutableStateOf, so Compose will track changes
+            val isSoundEffectsEnabled = com.cheervinsky.isitai.isSoundEffectsEnabledState
+            
             // Top header section - fixed height, no spacing
             TopHeader(
                 onSettingsClick = { showSettings = true },
                 isSoundEnabled = isSoundEnabled,
-                onSoundToggle = { isSoundEnabled = !isSoundEnabled }
+                onSoundToggle = { isSoundEnabled = !isSoundEnabled },
+                isSoundEffectsEnabled = isSoundEffectsEnabled.value,
+                onSoundEffectsToggle = { 
+                    // Toggle global state directly
+                    com.cheervinsky.isitai.isSoundEffectsEnabled = !com.cheervinsky.isitai.isSoundEffectsEnabled
+                }
             )
 
             // Sphere view - positioned right under the logo with no spacing
@@ -574,7 +590,9 @@ fun MainScreen() {
 fun TopHeader(
     onSettingsClick: () -> Unit = {},
     isSoundEnabled: Boolean = false,
-    onSoundToggle: () -> Unit = {}
+    onSoundToggle: () -> Unit = {},
+    isSoundEffectsEnabled: Boolean = true,
+    onSoundEffectsToggle: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -590,22 +608,44 @@ fun TopHeader(
                 .align(Alignment.Center)
         )
 
-        // Sound button on the left side
+        // Sound buttons on the left side - stacked vertically
         val context = LocalContext.current
-        Box(
+        Column(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(40.dp)
-                .clickable(onClick = {
-                    playSoundEffect(context, R.raw.keyboard_click_327728)
-                    onSoundToggle()
-                }),
-            contentAlignment = Alignment.Center
+                .align(Alignment.CenterStart),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = if (isSoundEnabled) "🔊" else "🔇",
-                fontSize = 24.sp
-            )
+            // Music button
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(onClick = {
+                        playSoundEffect(context, R.raw.keyboard_click_327728)
+                        onSoundToggle()
+                    }),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isSoundEnabled) "🔊" else "🔇",
+                    fontSize = 24.sp
+                )
+            }
+            
+            // Sound effects button
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(onClick = {
+                        playSoundEffect(context, R.raw.keyboard_click_327728)
+                        onSoundEffectsToggle()
+                    }),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isSoundEffectsEnabled) "🔔" else "🔕",
+                    fontSize = 24.sp
+                )
+            }
         }
 
         // Settings icon on the right - using Box instead of IconButton to avoid default padding
