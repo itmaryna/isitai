@@ -481,7 +481,11 @@ fun MainScreen() {
                 previousDivisions = updated
             },
             planetPinkPercentage = pinkPercentage,
-            planetGreenPercentage = greenPercentage
+            planetGreenPercentage = greenPercentage,
+            isMusicEnabled = isSoundEnabled,
+            onMusicToggle = { isSoundEnabled = !isSoundEnabled },
+            isSoundEffectsEnabled = isSoundEffectsEnabledState.value,
+            onSoundEffectsToggle = { isSoundEffectsEnabled = !isSoundEffectsEnabled }
         )
         return
     }

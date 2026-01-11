@@ -148,7 +148,11 @@ fun GameScreen(
     onBack: () -> Unit,
     onAnswerResult: (Boolean) -> Unit = {},
     planetPinkPercentage: Int = 0, // Percentage of planet conquered by AI Unicorn
-    planetGreenPercentage: Int = 0 // Percentage of planet conquered by winners
+    planetGreenPercentage: Int = 0, // Percentage of planet conquered by winners
+    isMusicEnabled: Boolean = true,
+    onMusicToggle: () -> Unit = {},
+    isSoundEffectsEnabled: Boolean = true,
+    onSoundEffectsToggle: () -> Unit = {}
 ) {
     var imagePairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
     var videoPairs by remember { mutableStateOf<List<ImagePair>>(emptyList()) }
@@ -372,27 +376,66 @@ fun GameScreen(
                     textAlign = TextAlign.Start,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .padding(end = 48.dp) // Add padding to avoid overlap with X button
-                        .fillMaxWidth(0.7f) // Limit width to prevent overflow
+                        .padding(end = 120.dp) // Add padding to avoid overlap with buttons
+                        .fillMaxWidth(0.6f) // Limit width to prevent overflow
                 )
                 
-                // X button on the right
-                Box(
+                // Music and sound buttons, then X button on the right
+                Row(
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(48.dp)
-                        .clickable(onClick = {
-                            playSoundEffect(context, R.raw.keyboard_click_327728)
-                            onBack()
-                        }),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.CenterEnd),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp)
-                    )
+                    // Sound effects button
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable(onClick = {
+                                playSoundEffect(context, R.raw.keyboard_click_327728)
+                                onSoundEffectsToggle()
+                            }),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isSoundEffectsEnabled) "🔔" else "🔕",
+                            fontSize = 20.sp
+                        )
+                    }
+                    
+                    // Music button
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable(onClick = {
+                                playSoundEffect(context, R.raw.keyboard_click_327728)
+                                onMusicToggle()
+                            }),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isMusicEnabled) "🔊" else "🔇",
+                            fontSize = 20.sp
+                        )
+                    }
+                    
+                    // X button
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable(onClick = {
+                                playSoundEffect(context, R.raw.keyboard_click_327728)
+                                onBack()
+                            }),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
                 }
             }
 
