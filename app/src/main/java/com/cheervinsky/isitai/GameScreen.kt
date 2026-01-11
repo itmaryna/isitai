@@ -2121,6 +2121,7 @@ fun AudioButtonPlayOnly(
                 color = Color.White,
                 shape = RoundedCornerShape(16.dp)
             )
+            .clickable(onClick = onPlayPauseClick)
             .padding(vertical = 12.dp, horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -2140,8 +2141,7 @@ fun AudioButtonPlayOnly(
                 // Play/pause icon
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clickable(onClick = onPlayPauseClick),
+                        .size(40.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(

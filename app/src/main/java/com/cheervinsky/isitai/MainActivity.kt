@@ -969,7 +969,7 @@ fun VictoryDefeatScreen(
                 val assetUri = android.net.Uri.parse("asset:///$videoFilename")
                 val mediaItem = MediaItem.fromUri(assetUri)
                 // Use DefaultDataSourceFactory which handles assets automatically
-                val dataSourceFactory = DefaultDataSource.Factory(context)
+                val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context)
                 val mediaSourceFactory = ProgressiveMediaSource.Factory(dataSourceFactory)
                 val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
                 setMediaSource(mediaSource)
@@ -992,6 +992,10 @@ fun VictoryDefeatScreen(
                             else -> "UNKNOWN"
                         }
                         android.util.Log.d("VictoryDefeatScreen", "Playback state: $stateName ($playbackState)")
+                        // Ensure video starts playing immediately when ready
+                        if (playbackState == Player.STATE_READY && !isPlaying) {
+                            play()
+                        }
                     }
                     
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
